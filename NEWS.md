@@ -1,5 +1,33 @@
 # mdir (development version)
 
+## Post-processing fixes
+
+* `processMCMCChain()`, `processMCMCChains()`, `predictFromMultipleChains()` and `processMixtureModelChain()` failed
+  when the burn in left a single saved draw per chain: the allocations of a view dropped to a vector and `salso::salso()`
+  stopped with a Rust panic (`calcFusionProbability()`, the PSM and the GP hyperparameters had the same problem). A
+  single draw is now kept as a one-row matrix, and the point estimate of an unsupervised view is that draw, relabelled
+  1, 2, ....
+* Semi-supervised views now report `pred` in the class codes of `initial_labels`. Before, the observed classes were
+  renumbered 1, ..., C in sorted order, so observed codes 1, 3 and 5 came back as 1, 2 and 3 and the fit held nothing
+  to translate them back. The fit (`callMDI()`, `callMDIWritingToFile()`, `callMixtureModel()`) now records
+  `class_map`, the code of each component, and `pred` from `processMCMCChain()`, `predictFromMultipleChains()`,
+  `compileConsensusClustering()` and `processMixtureModelChain()` uses it. Components that hold no observed class
+  are given the codes `max(observed) + 1`, `max(observed) + 2`, ..., which cannot equal an observed code. The columns of
+  `allocation_probability` and of the `class_probability` of `predictMDI()` are named by code. With observed codes
+  1, ..., C the output is unchanged apart from the column names; observed codes that are not 1, ..., C (for example
+  0-based codes, or codes with gaps) now give different `pred` values. Fits saved without `class_map` are processed as
+  before. See `initial_labels` in `?callMDI`.
+* The default `point_estimate_method` of `processMCMCChain()`, `processMCMCChains()`, `predictFromMultipleChains()`,
+  `processMixtureModelChain()` and `processMixtureModelChains()` is now `"mean"`, as in `compileConsensusClustering()`
+  and `calcAllocProb()`. Element-wise medians of the sampled allocation probabilities need not sum to one (the draws
+  (1, 0, 0), (0, 1, 0) and (0, 0, 1) have medians (0, 0, 0)), so `prob` was not always a probability and `pred` could
+  be decided by a tie between zeros. `"median"` is still available.
+* `processMixtureModelChain()` now handles Gaussian process models (the GP hyperparameters were not wrapped as a
+  list per view and processing failed) and keeps `N_k` in the components x views x draws layout of `callMDI()`; it
+  used to be draws x views x components, so the burn in removed components instead of draws.
+* `calcAllocProb()` stops for an unknown `method` instead of returning `NULL`, and `pointwiseLogLik()` warns that
+  `burn` is ignored for a chain that has already been through `processMCMCChain()`.
+
 ## A hierarchical prior on the precision of the component-mean prior
 
 * `densityPrior()` has two new arguments, `kappa` (default `0.01`, the value that was hard-coded) and

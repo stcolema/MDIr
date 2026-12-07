@@ -3,20 +3,29 @@
 #' of ``batchSemiSupervisedMixtureModel``.
 #' @param mcmc_output Output from ``batchSemiSupervisedMixtureModel``
 #' @param burn The number of MCMC samples to drop as part of a burn in.
-#' @param point_estimate_method Summary statistic used to define the point
-#' estimate. Must be ``'mean'`` or ``'median'``. ``'median'`` is the default.
+#' @param point_estimate_method Summary statistic of the sampled allocation
+#' probabilities used to define the point estimate in semi-supervised views.
+#' Must be ``'mean'`` (the default) or ``'median'``. Element-wise medians of a
+#' probability vector need not sum to one, so ``'median'`` can give rows of
+#' ``allocation_probability`` that are not probability vectors.
 #' @param construct_psm Logical indicating if PSMs be constructed in the
 #' unsupervised views. Defaults to FALSE. If TRUE the PSM is constructed and
 #' this is used to infer the point estimate rather than the sampled partitions.
 #' @returns A named list similar to the output of
 #' ``batchSemiSupervisedMixtureModel`` with some additional entries:
 #'  * ``allocation_probability``: $(N x K)$ matrix. The point estimate of
-#'  the allocation probabilities for each data point to each class.
+#'  the allocation probabilities for each data point to each class. In
+#'  semi-supervised views the columns are named by class code (see
+#'  ``class_map`` in \code{\link{callMDI}}).
 #'
 #'  * ``prob``: $N$ vector. The point estimate of the probability of being
 #'  allocated to the class with the highest probability.
 #'
-#'  * ``pred``: $N$ vector. The predicted class for each sample.
+#'  * ``pred``: $N$ vector. The predicted class for each sample. In
+#'  semi-supervised views this uses the class codes of ``initial_labels``.
+#'
+#' A single retained draw is allowed; the point estimate of an unsupervised view
+#' is then that draw, relabelled 1, 2, ....
 #'
 #' @examples
 #' N <- 100
@@ -43,7 +52,7 @@
 #' @importFrom stats median
 #' @importFrom salso salso
 processMCMCChain <- function(mcmc_output, burn,
-                             point_estimate_method = "median",
+                             point_estimate_method = "mean",
                              construct_psm = FALSE) {
 
   # Dimensions of the dataset
@@ -149,29 +158,31 @@ processMCMCChain <- function(mcmc_output, burn,
 
       # The estimate of the allocation probability matrix, the probability of the
       # most probable class and the predicted class
-      new_output$allocation_probability[[v]] <- .alloc_prob <-
-        calcAllocProb(new_output, v,
-          method = point_estimate_method
-        )
+      .summary <- .mdirSemiSupervisedSummary(
+        calcAllocProb(new_output, v, method = point_estimate_method),
+        .mdirClassCodes(new_output, v)
+      )
+      new_output$allocation_probability[[v]] <- .summary$allocation_probability
 
-      new_output$prob[[v]] <- apply(.alloc_prob, 1, max)
+      new_output$prob[[v]] <- .summary$prob
       names(new_output$prob[[v]]) <- new_output$sample_ids
-      
-      new_output$pred[[v]] <- apply(.alloc_prob, 1, which.max)
+
+      new_output$pred[[v]] <- .summary$pred
     } else {
-      new_output$pred[[v]] <- suppressWarnings(salso::salso(new_output$allocations[, , v]))
+      # Keep the draws x items matrix even when one draw is retained
+      new_output$pred[[v]] <- suppressWarnings(salso::salso(.mdirViewSlice(new_output$allocations, v)))
     }
     names(new_output$pred[[v]]) <- new_output$sample_ids
-    
+
     if (construct_psm) {
-      .psm <- createSimilarityMat(new_output$allocations[, , v])
+      .psm <- createSimilarityMat(.mdirViewSlice(new_output$allocations, v))
       row.names(.psm) <- colnames(.psm) <- new_output$sample_ids
       new_output$psms[[v]] <- .psm
     }
     if (gp_used[v]) {
-      new_output$hypers[[v]]$amplitude <- new_output$hypers[[v]]$amplitude[-dropped_indices, ]
-      new_output$hypers[[v]]$length <- new_output$hypers[[v]]$length[-dropped_indices, ]
-      new_output$hypers[[v]]$noise <- new_output$hypers[[v]]$noise[-dropped_indices, ]
+      new_output$hypers[[v]]$amplitude <- new_output$hypers[[v]]$amplitude[-dropped_indices, , drop = FALSE]
+      new_output$hypers[[v]]$length <- new_output$hypers[[v]]$length[-dropped_indices, , drop = FALSE]
+      new_output$hypers[[v]]$noise <- new_output$hypers[[v]]$noise[-dropped_indices, , drop = FALSE]
     }
   }
 
@@ -184,4 +195,33 @@ processMCMCChain <- function(mcmc_output, burn,
 
   # Return the MCMC object with burn in applied and point estimates found
   new_output
+}
+
+# Internal: the draws x items (or draws x components) matrix of view v of a
+# draws x . x views array, kept as a matrix when there is a single draw.
+.mdirViewSlice <- function(x, v) {
+  matrix(x[, , v], nrow = dim(x)[1])
+}
+
+# Internal: the class code of each component of semi-supervised view v, i.e.
+# the codes of `initial_labels` (see `class_map` in ?callMDI). Fits made before
+# `class_map` was recorded use the codes 1, ..., K.
+.mdirClassCodes <- function(fit, v) {
+  K_v <- fit$K[v]
+  codes <- if (length(fit$class_map) >= v) fit$class_map[[v]] else NULL
+  if (is.null(codes)) {
+    codes <- seq_len(K_v)
+  }
+  codes
+}
+
+# Internal: name the columns of an items x components matrix of allocation
+# probabilities by class code and find the most probable class of each item.
+.mdirSemiSupervisedSummary <- function(alloc_prob, codes) {
+  colnames(alloc_prob) <- codes
+  list(
+    allocation_probability = alloc_prob,
+    prob = apply(alloc_prob, 1, max),
+    pred = codes[apply(alloc_prob, 1, which.max)]
+  )
 }

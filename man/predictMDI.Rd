@@ -33,7 +33,9 @@ A list with
 \describe{
   \item{\code{class_probability}}{a list with, for each semi-supervised view, a
   matrix of the probability of each component (columns) for each new item
-  (rows); \code{NULL} for other views.}
+  (rows); \code{NULL} for other views. The columns are named by class code,
+  the codes of \code{initial_labels} (see \code{class_map} in
+  \code{\link{callMDI}}).}
   \item{\code{coclustering}}{(if requested) a list with, for each view, the
   matrix of the probability that each new item (rows) is in the same component
   as each fitted item (columns).}

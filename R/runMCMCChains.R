@@ -17,6 +17,9 @@
 #' @param R Deprecated; use \code{n_iter}.
 #' @param K Deprecated; use \code{K_max}.
 #' @param initial_labels Initial clustering. $N x L$ matrix.
+#' In a semi-supervised view the values of the fixed items are class codes;
+#' see ``initial_labels`` in \code{\link{callMDI}} for how they are numbered and
+#' reported (``class_map``).
 #' @param fixed Which items are fixed in their initial label. $N x L$ matrix.
 #' @param alpha The concentration parameter for the stick-breaking prior and the
 #' weights in the model.

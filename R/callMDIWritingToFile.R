@@ -18,6 +18,9 @@
 #' @param R Deprecated; use \code{n_iter}.
 #' @param K Deprecated; use \code{K_max}.
 #' @param initial_labels Initial clustering. $N x V$ matrix.
+#' In a semi-supervised view the values of the fixed items are class codes;
+#' see ``initial_labels`` in \code{\link{callMDI}} for how they are numbered and
+#' reported (``class_map``).
 #' @param fixed Which items are fixed in their initial label. $N x V$ matrix.
 #' @param alpha The concentration parameter for the stick-breaking prior and the
 #' weights in the model.
@@ -137,9 +140,12 @@ callMDIWritingToFile <- function(X,
   
   # Generate initial labels. Uses the stick-breaking prior if unsupervised,
   # proportions of observed classes is semi-supervised.
+  # The user's class codes, before they are recoded for the sampler
+  user_labels <- initial_labels
   initial_labels <- generateInitialLabels(initial_labels, fixed, K, alpha,
                                           labels_as_intended = initial_labels_as_intended
   )
+  class_map <- .mdirClassMap(user_labels, fixed, K)
   # for(v in seq(V))
   #   checkLabels(initial_labels[, v], K[v])
   
@@ -202,6 +208,7 @@ callMDIWritingToFile <- function(X,
   # Indicate if the model was semi-supervised or unsupervised
   run_details$Semisupervised <- is_semisupervised <- apply(fixed, 2, function(x) any(x == 1))
   run_details$Overfitted <- rep(TRUE, V)
+  run_details$class_map <- class_map
   
   # Proposal windows if any used
   run_details$proposal_windows <- proposal_windows

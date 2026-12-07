@@ -51,7 +51,7 @@ calcFusionProbability <- function(mcmc, v, w, processed = FALSE) {
   if (processed) {
     out <- colMeans(mcmc$allocations[[v]] == mcmc$allocations[[w]])
   } else {
-    out <- colMeans(mcmc$allocations[, , v] == mcmc$allocations[, , w])
+    out <- colMeans(.mdirViewSlice(mcmc$allocations, v) == .mdirViewSlice(mcmc$allocations, w))
   }
   out
 }
