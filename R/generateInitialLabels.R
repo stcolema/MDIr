@@ -102,20 +102,24 @@ generateInitialLabels <- function(labels, fixed, K, alpha,
 # component, matching the recoding of .recodeSemiSupervised(). Component k of a
 # semi-supervised view (k - 1 in the 0-based `allocations`) is the k-th smallest
 # observed class. Components beyond the C observed classes hold no observed
-# class and are given the codes max(observed) + 1, ..., max(observed) + K - C,
-# which cannot equal an observed code. NULL for unsupervised views.
+# class and are given the codes m + 1, ..., m + K - C, where m is the largest
+# code observed in any view: views often share one coding (prepareMDILabels()),
+# so a class observed only in another view must not be reused. NULL for
+# unsupervised views.
 .mdirClassMap <- function(labels, fixed, K) {
   V <- ncol(fixed)
   class_map <- vector("list", V)
+  observed_any <- fixed == 1
+  if (!any(observed_any)) {
+    return(class_map)
+  }
+  top <- max(labels[observed_any])
   for (v in seq_len(V)) {
     observed <- fixed[, v] == 1
     if (any(observed)) {
       observed_classes <- sort(unique(labels[observed, v]))
       n_extra <- max(K[v] - length(observed_classes), 0)
-      class_map[[v]] <- as.integer(c(
-        observed_classes,
-        max(observed_classes) + seq_len(n_extra)
-      ))
+      class_map[[v]] <- as.integer(c(observed_classes, top + seq_len(n_extra)))
     }
   }
   class_map

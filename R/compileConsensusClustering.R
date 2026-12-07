@@ -49,6 +49,7 @@ compileConsensusClustering <- function(mcmc_lst, D = NULL, W = NULL,
                                        construct_cm = TRUE,
                                        ...) {
   first_chain <- mcmc_lst[[1]]
+  .mdirCheckClassMaps(mcmc_lst)
   D_ub <- first_chain$R
   thin <- first_chain$thin
 

@@ -74,6 +74,7 @@ predictFromMultipleChains <- function(mcmc_outputs,
 
   # This is used to derive some characteristics of the model run
   first_chain <- processed_chains[[1]]
+  .mdirCheckClassMaps(processed_chains)
 
   # Dimensions of the dataset
   V <- first_chain$V

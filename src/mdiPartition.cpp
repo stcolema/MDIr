@@ -312,10 +312,69 @@ double mdiPhiRate(
 
 namespace {
 
-// w * g with each view's column divided by its largest entry. The rescaling is done
-// on the log scale, so a tiny weight on the best-fitting component cannot make the
-// whole column underflow. Entries with w = 0 or log g = -Inf are 0. Returns false
-// if a view has no positive finite entry. The summed log rescaling is returned in
+// Below this largest entry, a column scaled by its largest log-likelihood is
+// computed again on the log scale (see scaledColumn())
+const double kDirectScaleFloor = 1e-200;
+
+// Fills column j of G with w(., l) * exp(log_g(., l)) divided by its largest entry
+// and returns the log of that entry, or -Inf if no entry is positive (+Inf if a
+// log-likelihood is +Inf). Entries with w = 0, log g = -Inf or log g = NaN are 0.
+// The column is first scaled by the largest log-likelihood alone, which needs no
+// log of the weights; only if its largest entry is then below kDirectScaleFloor
+// (a tiny weight on the best-fitting component) is it computed on the log scale.
+// On the direct route, entries that underflow are more than 1e-108 times the
+// largest, so the result is the same to rounding.
+double scaledColumn(
+    const arma::mat& w,
+    const arma::mat& log_g,
+    uword l,
+    uword K_l,
+    arma::mat& G,
+    uword j
+) {
+  double m_g = -arma::datum::inf;
+  for(uword k = 0; k < K_l; k++) {
+    if(w(k, l) > 0.0 && log_g(k, l) > m_g) {
+      m_g = log_g(k, l);
+    }
+  }
+  if(!std::isfinite(m_g)) {
+    return m_g;
+  }
+  double top = 0.0;
+  for(uword k = 0; k < K_l; k++) {
+    if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
+      G(k, j) = w(k, l) * std::exp(log_g(k, l) - m_g);
+      top = std::max(top, G(k, j));
+    } else {
+      G(k, j) = 0.0;
+    }
+  }
+  if(top >= kDirectScaleFloor) {
+    for(uword k = 0; k < K_l; k++) {
+      G(k, j) /= top;
+    }
+    return m_g + std::log(top);
+  }
+  double m = -arma::datum::inf;
+  for(uword k = 0; k < K_l; k++) {
+    if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
+      m = std::max(m, std::log(w(k, l)) + log_g(k, l));
+    }
+  }
+  for(uword k = 0; k < K_l; k++) {
+    if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
+      G(k, j) = std::exp(std::log(w(k, l)) + log_g(k, l) - m);
+    }
+  }
+  return m;
+}
+
+// w * g with each view's column divided by its largest entry (scaledColumn()), so
+// a tiny weight on the best-fitting component cannot make the whole column
+// underflow. Returns false if a view has no positive finite entry. A NaN weight,
+// or a NaN log-likelihood of a component with positive weight, makes G and shift
+// NaN, so that it shows in the result. The summed log rescaling is returned in
 // shift.
 bool scaledWeights(
     const arma::mat& w,
@@ -328,19 +387,16 @@ bool scaledWeights(
   G.zeros(w.n_rows, L);
   shift = 0.0;
   for(uword l = 0; l < L; l++) {
-    double m = -arma::datum::inf;
     for(uword k = 0; k < K(l); k++) {
-      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
-        m = std::max(m, std::log(w(k, l)) + log_g(k, l));
+      if(std::isnan(w(k, l)) || (w(k, l) > 0.0 && std::isnan(log_g(k, l)))) {
+        G.fill(arma::datum::nan);
+        shift = arma::datum::nan;
+        return true;
       }
     }
+    const double m = scaledColumn(w, log_g, l, K(l), G, l);
     if(!std::isfinite(m)) {
       return false;
-    }
-    for(uword k = 0; k < K(l); k++) {
-      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
-        G(k, l) = std::exp(std::log(w(k, l)) + log_g(k, l) - m);
-      }
     }
     shift += m;
   }
@@ -544,20 +600,10 @@ arma::uvec mdiSampleJointBlock(
   for(uword j = 0; j < b; j++) {
     const uword l = block(j);
     K_block(j) = K(l);
-    // w * g rescaled on the log scale, as in scaledWeights()
-    double top = -arma::datum::inf;
-    for(uword k = 0; k < K(l); k++) {
-      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
-        top = std::max(top, std::log(w(k, l)) + log_g(k, l));
-      }
-    }
+    // w * g with the column rescaled to a largest entry of 1, as in scaledWeights()
+    const double top = scaledColumn(w, log_g, l, K(l), G, j);
     if(!std::isfinite(top)) {
       Rcpp::stop("No component has positive probability for an item in view %d.", (int) l + 1);
-    }
-    for(uword k = 0; k < K(l); k++) {
-      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
-        G(k, j) = std::exp(std::log(w(k, l)) + log_g(k, l) - top);
-      }
     }
     // Views outside the block, held at their current labels
     for(uword m = 0; m < L; m++) {

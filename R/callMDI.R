@@ -27,8 +27,14 @@
 #' codes; ``class_map`` in the output records the code of each component.
 #' Components beyond the \eqn{C} observed classes hold no observed class and are
 #' given the codes \eqn{m + 1, \ldots, m + K - C}, where \eqn{m} is the largest
-#' observed code, so they never coincide with an observed class. With observed
-#' codes \eqn{1, \ldots, C} the codes of the components are \eqn{1, \ldots, K}.
+#' code observed in any view, so they never coincide with a class observed in any
+#' view (views often share one coding, as from \code{\link{prepareMDILabels}}).
+#' A code given only to unobserved items, such as an "unknown" placeholder, is
+#' not reserved and can be reused. If every semi-supervised view observes the
+#' same codes \eqn{1, \ldots, C}, the codes of the components are
+#' \eqn{1, \ldots, K}. The observed codes must be integers no larger than
+#' \eqn{K}, and, because unobserved items start at 1, there may be at most
+#' \eqn{K} distinct values among the observed codes and 1.
 #' @param fixed Which items are fixed in their initial label. $N x V$ matrix of
 #' 0s and 1s. A view with any 1 is semi-supervised: the labels of its fixed
 #' items are held at their codes in ``initial_labels`` (see there for how the

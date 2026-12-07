@@ -44,12 +44,47 @@ test_that("the marginal likelihood is finite when the best-fitting component has
   expect_equal(ref, -1200, tolerance = 1e-12)
   expect_equal(mdir:::mdiLogMarginalCpp(st$log_g, st$w, st$K, st$phi), ref, tolerance = 1e-8)
 
-  # weight at the floor of rGamma() (the smallest positive double), unequal views
-  st2 <- su_state(c(5e-324, 1e-3, 1), c(0, -300, -500))
-  st2$log_g[, 2] <- c(-10, 0, -700)
+  # weight at the floor of rGamma() (the smallest positive double) on the best fit, the
+  # others too poor to register once the column is scaled by the largest likelihood: every
+  # entry of the product across views underflowed
+  st2 <- su_state(c(5e-324, 1e-3, 1), c(0, -720, -750))
   ref2 <- su_log_marginal(st2$log_g, st2$w, st2$K, st2$phi)
   expect_true(is.finite(ref2))
   expect_equal(mdir:::mdiLogMarginalCpp(st2$log_g, st2$w, st2$K, st2$phi), ref2, tolerance = 1e-8)
+})
+
+test_that("the marginal likelihood equals enumeration on both sides of the direct-scaling floor", {
+  set.seed(5)
+  for (i in seq_len(60)) {
+    L <- sample(2:3, 1)
+    K <- sample(2:4, L, replace = TRUE)
+    w <- matrix(0, max(K), L)
+    log_g <- matrix(0, max(K), L)
+    for (l in seq_len(L)) {
+      w[seq_len(K[l]), l] <- 10^runif(K[l], -320, 0)
+      # one weight of order one per view, as the sampler's guard on Z(w) ensures
+      w[sample(K[l], 1), l] <- runif(1, 0.1, 1)
+      log_g[seq_len(K[l]), l] <- -runif(K[l], 0, 800)
+    }
+    phi <- matrix(0, L, L)
+    phi[upper.tri(phi)] <- rexp(L * (L - 1) / 2) * rbinom(L * (L - 1) / 2, 1, 0.8)
+    phi <- phi + t(phi)
+    ref <- su_log_marginal(log_g, w, K, phi)
+    expect_equal(mdir:::mdiLogMarginalCpp(log_g, w, K, phi), ref, tolerance = 1e-10)
+    expect_equal(mdir:::mdiClassProbabilitiesCpp(log_g, w, K, phi),
+                 su_class_prob(log_g, w, K, phi), tolerance = 1e-9)
+  }
+})
+
+test_that("a NaN log-likelihood or weight gives a NaN marginal and NaN class probabilities", {
+  st <- su_state(c(0.2, 0.3, 0.5), c(-1, -2, -3))
+  st$log_g[1, 1] <- NaN
+  expect_true(is.nan(mdir:::mdiLogMarginalCpp(st$log_g, st$w, st$K, st$phi)))
+  expect_true(all(is.nan(mdir:::mdiClassProbabilitiesCpp(st$log_g, st$w, st$K, st$phi)[1:3, ])))
+  st <- su_state(c(0.2, 0.3, 0.5), c(-1, -2, -3))
+  st$w[2, 2] <- NaN
+  expect_true(is.nan(mdir:::mdiLogMarginalCpp(st$log_g, st$w, st$K, st$phi)))
+  expect_true(all(is.nan(mdir:::mdiClassProbabilitiesCpp(st$log_g, st$w, st$K, st$phi)[1:3, ])))
 })
 
 test_that("the class probabilities are finite and equal enumeration when the best fit has a tiny weight", {

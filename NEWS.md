@@ -11,6 +11,11 @@
 * The joint allocation move (`joint_allocation`) rescaled in the same way. It could not stop, but when the best weight
   was subnormal (an empty component at the floor of `rGamma()`) the other entries were rounded to a few multiples of
   the smallest double and the draw was biased. It now uses the same rescaling.
+* The rescaling first scales each column by its largest log-likelihood, which needs no log of the weights, and works
+  on the log scale only when the largest entry is then below `1e-200`; anything lost to underflow on the direct
+  route is below `1e-108` of the largest entry. This keeps the cost per item as it was.
+* A `NaN` weight, or a `NaN` log-likelihood of a component with positive weight, gives a `NaN` marginal likelihood
+  and `NaN` class probabilities, as before; it is not treated as a component the item cannot belong to.
 
 ## Post-processing fixes
 
@@ -24,11 +29,17 @@
   to translate them back. The fit (`callMDI()`, `callMDIWritingToFile()`, `callMixtureModel()`) now records
   `class_map`, the code of each component, and `pred` from `processMCMCChain()`, `predictFromMultipleChains()`,
   `compileConsensusClustering()` and `processMixtureModelChain()` uses it. Components that hold no observed class
-  are given the codes `max(observed) + 1`, `max(observed) + 2`, ..., which cannot equal an observed code. The columns of
-  `allocation_probability` and of the `class_probability` of `predictMDI()` are named by code. With observed codes
-  1, ..., C the output is unchanged apart from the column names; observed codes that are not 1, ..., C (for example
-  0-based codes, or codes with gaps) now give different `pred` values. Fits saved without `class_map` are processed as
-  before. See `initial_labels` in `?callMDI`.
+  are given the codes `m + 1`, `m + 2`, ..., where `m` is the largest code observed in any view, so that they cannot
+  equal a class observed in this view or another (views often share one coding, as from `prepareMDILabels()`); a
+  code given only to unobserved items, such as an "unknown" placeholder, is not reserved. The columns of
+  `allocation_probability` and of the `class_probability` of `predictMDI()` are named by code. If every
+  semi-supervised view observes the same codes 1, ..., C the output is unchanged apart from the column names; other
+  codes (0-based codes, codes with gaps, or views observing different sets of classes) now give different `pred`
+  values. Fits saved without `class_map` are processed as before apart from the column names, which are 1, ..., K.
+  `predictFromMultipleChains()` and `compileConsensusClustering()` stop if the chains record different codes. The
+  accepted codes are unchanged (integers no larger than `K`; see `initial_labels` in `?callMDI`). Fits written to file
+  by `callMDIWritingToFile()` record `class_map`, but semi-supervised views of such fits still cannot be processed,
+  as they hold no allocation probabilities.
 * The default `point_estimate_method` of `processMCMCChain()`, `processMCMCChains()`, `predictFromMultipleChains()`,
   `processMixtureModelChain()` and `processMixtureModelChains()` is now `"mean"`, as in `compileConsensusClustering()`
   and `calcAllocProb()`. Element-wise medians of the sampled allocation probabilities need not sum to one (the draws

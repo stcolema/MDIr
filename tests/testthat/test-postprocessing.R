@@ -168,3 +168,40 @@ test_that("pointwiseLogLik warns that a processed chain ignores burn", {
   expect_equal(nrow(ll), 4)
   expect_silent(pointwiseLogLik(pr))
 })
+
+test_that("extra components avoid the codes observed in every view", {
+  # one coding across views: view 1 observes codes 1 and 3, view 2 observes 1, 3 and 4
+  labels <- cbind(rep(c(1, 3, 2), each = 10), rep(c(1, 3, 4), each = 10))
+  fixed <- cbind(rep(c(1, 1, 0), each = 10), rep(c(1, 1, 1), each = 10))
+  cm <- mdir:::.mdirClassMap(labels, fixed, c(5, 5))
+  expect_identical(cm[[1]], c(1L, 3L, 5L, 6L, 7L))
+  expect_identical(cm[[2]], c(1L, 3L, 4L, 5L, 6L))
+  expect_false(any(cm[[1]][-(1:2)] %in% labels[fixed == 1]))
+
+  # the same codes 1, ..., C in every view give 1, ..., K
+  labels <- cbind(rep(1:3, each = 10), rep(1:3, each = 10))
+  fixed <- matrix(1, 30, 2)
+  cm <- mdir:::.mdirClassMap(labels, fixed, c(5, 4))
+  expect_identical(cm, list(1:5, 1:4))
+})
+
+test_that("chains with different class codes are not pooled", {
+  d <- coded_classes()
+  fit_a <- callMDI(list(d$X), n_iter = 20, thin = 10, types = "G", K_max = 6,
+                   initial_labels = d$labels, fixed = d$fixed, check_prior = FALSE)
+  fit_b <- fit_a
+  fit_b$class_map[[1]] <- 1:6
+  expect_error(predictFromMultipleChains(list(fit_a, fit_b), burn = 0), "different class codes")
+  expect_error(compileConsensusClustering(list(fit_a, fit_b)), "different class codes")
+})
+
+test_that("a mixture model with one component can be processed", {
+  set.seed(1)
+  X <- matrix(rnorm(40), 20, 2)
+  rownames(X) <- seq_len(20)
+  mm <- callMixtureModel(X, n_iter = 40, thin = 10, type = "G", K_max = 1)
+  expect_equal(dim(mm$weights), c(5, 1))
+  expect_equal(dim(mm$N_k), c(1, 5))
+  pr <- processMixtureModelChain(mm, burn = 10)
+  expect_true(all(pr$pred[[1]] == 1))
+})

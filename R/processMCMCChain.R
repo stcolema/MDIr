@@ -203,6 +203,18 @@ processMCMCChain <- function(mcmc_output, burn,
   matrix(x[, , v], nrow = dim(x)[1])
 }
 
+# Internal: chains pooled together must share their class codes.
+.mdirCheckClassMaps <- function(chains) {
+  maps <- lapply(chains, function(x) x$class_map)
+  if (!all(vapply(maps, identical, logical(1), maps[[1]]))) {
+    stop(
+      "The chains record different class codes (class_map): they were fitted ",
+      "with different observed classes and cannot be pooled."
+    )
+  }
+  invisible(NULL)
+}
+
 # Internal: the class code of each component of semi-supervised view v, i.e.
 # the codes of `initial_labels` (see `class_map` in ?callMDI). Fits made before
 # `class_map` was recorded use the codes 1, ..., K.

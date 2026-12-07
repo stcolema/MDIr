@@ -87,9 +87,18 @@ mdi_result <- callMDI(
 # Discard first 3000 iterations as burn-in, compute posterior similarity matrices
 processed_mdi <- processMCMCChain(mdi_result, burn = 3000, construct_psm = TRUE)
 
-# Point estimates: most probable localization for each protein
-pred_dataset1 <- all_markers[processed_mdi$pred[[1]]]
-pred_dataset2 <- all_markers[processed_mdi$pred[[2]]]
+# Point estimates: most probable localization for each protein. `pred` is in the
+# codes of `initial_labels`; components that hold no marker class have codes
+# above every marker code and are reported as new clusters.
+marker_codes <- unique(initial_labels[fixed == 1])
+toLocalisation <- function(pred) {
+  out <- paste("new cluster", pred)
+  known <- pred %in% marker_codes
+  out[known] <- numericToLabels(pred[known], label_prep$class_map)
+  out
+}
+pred_dataset1 <- toLocalisation(processed_mdi$pred[[1]])
+pred_dataset2 <- toLocalisation(processed_mdi$pred[[2]])
 
 # Compare predictions between datasets
 comparison <- data.frame(

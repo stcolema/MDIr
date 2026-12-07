@@ -172,7 +172,8 @@ callMixtureModel <- function(X,
   # the phis
   mcmc_output$allocations <- mcmc_output$allocations[, , 1]
   mcmc_output$phis <- NULL
-  mcmc_output$weights <- mcmc_output$weights[, , 1]
+  # matrix() keeps a single component (K = 1) as a one-column matrix
+  mcmc_output$weights <- matrix(mcmc_output$weights[, , 1], nrow = dim(mcmc_output$weights)[1])
   mcmc_output$outliers <- mcmc_output$outliers[, , 1]
   mcmc_output$allocation_probabilities <- mcmc_output$allocation_probabilities[[1]]
   if (!any(fixed == 1)) {
@@ -180,7 +181,7 @@ callMixtureModel <- function(X,
   }
   mcmc_output$pointwise_likelihood <- NULL
   mcmc_output$joint_likelihood <- as.numeric(mcmc_output$joint_likelihood)
-  mcmc_output$N_k <- mcmc_output$N_k[, 1, ]
+  mcmc_output$N_k <- matrix(mcmc_output$N_k[, 1, ], nrow = dim(mcmc_output$N_k)[1])
   mcmc_output$complete_likelihood <- as.numeric(mcmc_output$complete_likelihood)
   mcmc_output$observed_likelihood <- as.numeric(mcmc_output$observed_likelihood)
   mcmc_output$normalising_constant <- NULL
