@@ -23,7 +23,9 @@ possible value, i.e., the length of the chains.}
 Defaults to the length of ``mcmc_lst`` but can be smaller.}
 
 \item{point_estimate_method}{Point estimate method for allocation
-probabilities in semi-supervised views. One of "median" or "mean".}
+probabilities in semi-supervised views. One of ``"mean"`` (the default) or
+``"median"``. In semi-supervised views ``pred`` uses the class codes of
+``initial_labels`` (see ``class_map`` in \code{\link{callMDI}}).}
 
 \item{construct_cm}{Logical indicating if the consensus matrix should be
 constructed.}

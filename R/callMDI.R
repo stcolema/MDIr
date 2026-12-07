@@ -17,8 +17,22 @@
 #' during burn in.
 #' @param R Deprecated; use \code{n_iter}.
 #' @param K Deprecated; use \code{K_max}.
-#' @param initial_labels Initial clustering. $N x V$ matrix.
-#' @param fixed Which items are fixed in their initial label. $N x V$ matrix.
+#' @param initial_labels Initial clustering. $N x V$ matrix of integers. In a
+#' semi-supervised view (one with fixed items) the values of the fixed items are
+#' the observed class codes. The sampler numbers the observed classes in sorted
+#' order, so that the \eqn{j}-th smallest observed code is component \eqn{j}
+#' (component \eqn{j - 1} in the 0-based ``allocations``). ``pred`` and the
+#' column names of ``allocation_probability`` (from
+#' \code{\link{processMCMCChain}} and related functions) use the original
+#' codes; ``class_map`` in the output records the code of each component.
+#' Components beyond the \eqn{C} observed classes hold no observed class and are
+#' given the codes \eqn{m + 1, \ldots, m + K - C}, where \eqn{m} is the largest
+#' observed code, so they never coincide with an observed class. With observed
+#' codes \eqn{1, \ldots, C} the codes of the components are \eqn{1, \ldots, K}.
+#' @param fixed Which items are fixed in their initial label. $N x V$ matrix of
+#' 0s and 1s. A view with any 1 is semi-supervised: the labels of its fixed
+#' items are held at their codes in ``initial_labels`` (see there for how the
+#' codes are numbered).
 #' @param alpha The concentration parameter for the stick-breaking prior and the
 #' weights in the model.
 #' @param initial_labels_as_intended Logical indicating if the passed initial
@@ -126,9 +140,13 @@
 #' 
 #' ``normalising_constant`` is the MDI normalising constant \eqn{Z} at the start of each saved sweep (a trace of the
 #' weights and \eqn{\phi}), not a marginal likelihood of the data; use ``joint_likelihood`` or
-#' \code{\link{smcMDI}} for that. ``evidence`` is a deprecated alias of the same vector. In a semi-supervised view observed labels are held fixed and the
-#' classes are numbered in sorted order, so that class \eqn{j} of the sorted observed classes is
-#' component \eqn{j} (``allocations`` are 0-based, ``pred`` and ``allocation_probability`` 1-based).
+#' \code{\link{smcMDI}} for that. ``evidence`` is a deprecated alias of the same vector.
+#'
+#' ``class_map`` is a list with an entry for each view: for a semi-supervised
+#' view, the integer vector whose \eqn{k}-th element is the class code (in
+#' ``initial_labels``) of component \eqn{k} (component \eqn{k - 1} in the 0-based
+#' ``allocations``); \code{NULL} for other views. Fits made before it was
+#' recorded are treated as having the codes \eqn{1, \ldots, K}.
 #' @references Neal, R. M. (2003). Slice sampling. \emph{Annals of Statistics},
 #' 31(3), 705-767.
 #' @examples
@@ -251,11 +269,14 @@ callMDI <- function(X,
     alpha <- rep(1, V)
   }
 
+  # The user's class codes, before they are recoded for the sampler
+  user_labels <- initial_labels
   # Generate initial labels. Uses the stick-breaking prior if unsupervised,
   # proportions of observed classes is semi-supervised.
   initial_labels <- generateInitialLabels(initial_labels, fixed, K, alpha,
     labels_as_intended = initial_labels_as_intended
   )
+  class_map <- .mdirClassMap(user_labels, fixed, K)
   # for(v in seq(V))
   #   checkLabels(initial_labels[, v], K[v])
 
@@ -349,6 +370,7 @@ callMDI <- function(X,
   # Indicate if the model was semi-supervised or unsupervised
   mcmc_output$Semisupervised <- is_semisupervised
   mcmc_output$Overfitted <- rep(TRUE, V)
+  mcmc_output$class_map <- class_map
 
   # Proposal windows if any used
   mcmc_output$proposal_windows <- proposal_windows

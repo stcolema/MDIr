@@ -81,6 +81,10 @@ pointwiseLogLik <- function(object, burn = 0) {
 .mdirDraws <- function(chain, burn) {
   n_saved <- length(chain$joint_likelihood)
   if (!is.null(chain$pred)) {
+    if (burn != 0) {
+      warning("`burn` is ignored for a chain processed by processMCMCChain(), ",
+              "which has already applied its burn in.", call. = FALSE)
+    }
     return(seq_len(n_saved))
   }
   first_kept <- floor(burn / chain$thin) + 2

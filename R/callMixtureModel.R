@@ -18,6 +18,9 @@
 #' @param R Deprecated; use \code{n_iter}.
 #' @param K Deprecated; use \code{K_max}.
 #' @param initial_labels Initial clustering. $N$-vector.
+#' If any item is fixed, the values of the fixed items are class codes;
+#' see ``initial_labels`` in \code{\link{callMDI}} for how they are numbered and
+#' reported (``class_map``).
 #' @param fixed Which items are fixed in their initial label. $N$-vector.
 #' @param alpha The concentration parameter for the stick-breaking prior and the
 #' weights in the model.
@@ -115,12 +118,15 @@ callMixtureModel <- function(X,
   # proportions of observed classes is semi-supervised.
   initial_labels <- matrix(initial_labels, ncol = 1)
   fixed <- matrix(fixed, ncol = 1)
+  # The user's class codes, before they are recoded for the sampler
+  user_labels <- initial_labels
   initial_labels <- generateInitialLabels(initial_labels,
     fixed,
     K,
     alpha,
     labels_as_intended = initial_labels_as_intended
   )
+  class_map <- .mdirClassMap(user_labels, fixed, K)[[1]]
   # for(v in seq(V))
   checkLabels(initial_labels, K)
 
@@ -212,6 +218,7 @@ callMixtureModel <- function(X,
   mcmc_output$Semisupervised <- is_semisupervised <- any(fixed == 1)
 
   mcmc_output$Overfitted <- TRUE
+  mcmc_output$class_map <- class_map
   if (is_semisupervised) {
     known_labels <- which(fixed == 1)
     K_fix <- length(unique(initial_labels[known_labels]))

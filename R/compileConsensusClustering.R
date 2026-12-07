@@ -9,7 +9,9 @@
 #' @param construct_cm Logical indicating if the consensus matrix should be
 #' constructed.
 #' @param point_estimate_method Point estimate method for allocation
-#' probabilities in semi-supervised views. One of "median" or "mean".
+#' probabilities in semi-supervised views. One of ``"mean"`` (the default) or
+#' ``"median"``. In semi-supervised views ``pred`` uses the class codes of
+#' ``initial_labels`` (see ``class_map`` in \code{\link{callMDI}}).
 #' @param ... Arguments passed to ``salso::salso`` for inferring a point
 #' estimate in unsupervised views.
 #' @returns A named list similar to the output of ``runMCMCChains``.
@@ -151,13 +153,13 @@ compileConsensusClustering <- function(mcmc_lst, D = NULL, W = NULL,
 
       # The estimate of the allocation probability matrix, the probability of the
       # most probable class and the predicted class
-      cc_lst$allocation_probability[[v]] <- .alloc_prob <-
-        calcAllocProb(cc_lst, v,
-          method = point_estimate_method
-        )
-
-      cc_lst$prob[[v]] <- apply(.alloc_prob, 1, max)
-      cc_lst$pred[[v]] <- apply(.alloc_prob, 1, which.max)
+      .summary <- .mdirSemiSupervisedSummary(
+        calcAllocProb(cc_lst, v, method = point_estimate_method),
+        .mdirClassCodes(cc_lst, v)
+      )
+      cc_lst$allocation_probability[[v]] <- .summary$allocation_probability
+      cc_lst$prob[[v]] <- .summary$prob
+      cc_lst$pred[[v]] <- .summary$pred
     } else {
       cc_lst$pred[[v]] <- suppressWarnings(salso::salso(cc_lst$allocations[[v]], ...))
     }

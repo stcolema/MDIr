@@ -7,7 +7,7 @@
 processMCMCChains(
   mcmc_lst,
   burn,
-  point_estimate_method = "median",
+  point_estimate_method = "mean",
   construct_psm = FALSE
 )
 }
@@ -16,8 +16,10 @@ processMCMCChains(
 
 \item{burn}{The number of MCMC samples to drop as part of a burn in.}
 
-\item{point_estimate_method}{Summary statistic used to define the point
-estimate. Must be ``'mean'`` or ``'median'``. ``'median'`` is the default.}
+\item{point_estimate_method}{Summary statistic of the sampled allocation
+probabilities used to define the point estimate in semi-supervised views.
+Must be ``'mean'`` (the default) or ``'median'``. Element-wise medians of a
+probability vector need not sum to one.}
 
 \item{construct_psm}{Logical indicating if PSMs be constructed in the
 unsupervised views. Defaults to FALSE. If TRUE the PSM is constructed and
@@ -34,7 +36,8 @@ similar to the output of ``callMDI`` with some additional entries:
  * ``prob``: $N$ vector. The point estimate of the probability of being
  allocated to the class with the highest probability.
 
- * ``pred``: $N$ vector. The predicted class for each sample.
+ * ``pred``: $N$ vector. The predicted class for each sample; in
+ semi-supervised views this uses the class codes of ``initial_labels``.
 }
 \description{
 Applies a burn in to and finds a point estimate for each of the

@@ -4,8 +4,9 @@
 #' correct handling of single-view outputs.
 #' @param mcmc_output Output from `callMixtureModel`
 #' @param burn Number of MCMC samples to discard as burn-in
-#' @param point_estimate_method Summary statistic for point estimates: 
-#' `'mean'` or `'median'` (default)
+#' @param point_estimate_method Summary statistic for point estimates in a
+#' semi-supervised model: `'mean'` (default) or `'median'`. Element-wise medians
+#' of a probability vector need not sum to one.
 #' @param construct_psm Logical. If TRUE, construct posterior similarity matrix 
 #' and use it for point estimates rather than sampled partitions
 #' @returns List with processed MCMC output including point estimates
@@ -17,7 +18,7 @@
 #' processed <- processMixtureModelChain(mcmc_out, burn = 10)
 processMixtureModelChain <- function(mcmc_output,
                                      burn,
-                                     point_estimate_method = "median",
+                                     point_estimate_method = "mean",
                                      construct_psm = FALSE) {
   
   # Validate input is from callMixtureModel
@@ -63,12 +64,12 @@ processMixtureModelChain <- function(mcmc_output,
     )
   }
   
-  # N_k: should be [iterations, V, K]
+  # N_k: should be [K, V, iterations], as from callMDI
   if (length(dim(mcmc_output$N_k)) == 2) {
-    # Current shape is [K, iterations], need [iterations, V=1, K]
+    # Current shape is [K, iterations]
     mcmc_output$N_k <- array(
-      t(mcmc_output$N_k),  # Transpose to [iterations, K]
-      dim = c(nrow(mcmc_output$weights), 1, ncol(mcmc_output$weights))
+      mcmc_output$N_k,
+      dim = c(nrow(mcmc_output$N_k), 1, ncol(mcmc_output$N_k))
     )
   }
   
@@ -85,6 +86,15 @@ processMixtureModelChain <- function(mcmc_output,
     mcmc_output$allocation_probabilities <- list(mcmc_output$allocation_probabilities)
   }
   
+  # Per-view lists: the class codes of a semi-supervised model and the GP
+  # hyperparameters
+  if (!is.null(mcmc_output$class_map) && !is.list(mcmc_output$class_map)) {
+    mcmc_output$class_map <- list(mcmc_output$class_map)
+  }
+  if (is.list(mcmc_output$hypers) && !is.null(mcmc_output$hypers$amplitude)) {
+    mcmc_output$hypers <- list(mcmc_output$hypers)
+  }
+
   # Add V if missing
   if (is.null(mcmc_output$V)) {
     mcmc_output$V <- 1
@@ -129,13 +139,14 @@ processMixtureModelChain <- function(mcmc_output,
 #' @param mcmc_lst List of outputs from `callMixtureModel` or 
 #' `runMCMCChains` with V=1
 #' @param burn Number of MCMC samples to discard as burn-in
-#' @param point_estimate_method Summary statistic: `'mean'` or `'median'`
+#' @param point_estimate_method Summary statistic: `'mean'` (default) or
+#' `'median'`
 #' @param construct_psm Logical. Construct PSMs for point estimates
 #' @returns List of processed chains
 #' @export
 processMixtureModelChains <- function(mcmc_lst,
                                       burn,
-                                      point_estimate_method = "median",
+                                      point_estimate_method = "mean",
                                       construct_psm = FALSE) {
   
   lapply(

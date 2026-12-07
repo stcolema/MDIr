@@ -7,7 +7,7 @@
 processMixtureModelChain(
   mcmc_output,
   burn,
-  point_estimate_method = "median",
+  point_estimate_method = "mean",
   construct_psm = FALSE
 )
 }
@@ -16,8 +16,9 @@ processMixtureModelChain(
 
 \item{burn}{Number of MCMC samples to discard as burn-in}
 
-\item{point_estimate_method}{Summary statistic for point estimates: 
-`'mean'` or `'median'` (default)}
+\item{point_estimate_method}{Summary statistic for point estimates in a
+semi-supervised model: `'mean'` (default) or `'median'`. Element-wise medians
+of a probability vector need not sum to one.}
 
 \item{construct_psm}{Logical. If TRUE, construct posterior similarity matrix 
 and use it for point estimates rather than sampled partitions}

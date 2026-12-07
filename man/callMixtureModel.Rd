@@ -42,7 +42,10 @@ mean), 'TAGPM' (TAGM with GP prior on the mean), 'C' (categorical).}
 \item{K_max}{Integer indicating the number of components to include (the upper
 bound on the number of clusters).}
 
-\item{initial_labels}{Initial clustering. $N$-vector.}
+\item{initial_labels}{Initial clustering. $N$-vector.
+If any item is fixed, the values of the fixed items are class codes;
+see ``initial_labels`` in \code{\link{callMDI}} for how they are numbered and
+reported (``class_map``).}
 
 \item{fixed}{Which items are fixed in their initial label. $N$-vector.}
 

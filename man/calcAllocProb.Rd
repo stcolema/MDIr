@@ -13,8 +13,9 @@ calcAllocProb(mcmc_samples, view, burn = 0, method = "mean")
 
 \item{burn}{The number of iterations to treat as burn in (0 keeps every saved sample). As in ``processMCMCChain``, the initial state and ``floor(burn / thin)`` further saved samples are dropped.}
 
-\item{method}{The point estimate to use. ``method = 'mean'`` or
-``method = 'median'``. ``'median'`` is the default.}
+\item{method}{The point estimate to use. ``method = 'mean'`` (the default)
+or ``method = 'median'``. Element-wise medians need not sum to one over the
+classes.}
 }
 \value{
 An N x K matrix of class probabilities.

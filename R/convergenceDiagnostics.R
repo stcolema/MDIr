@@ -247,7 +247,7 @@ assessConvergence <- function(mcmc_chains,
   for (v in seq_len(V)) {
     add_trace(paste0("mass[", v, "]"), function(ch) ch$mass[, v])
     add_trace(paste0("occupied_components[", v, "]"), function(ch) {
-      apply(ch$allocations[, , v, drop = TRUE], 1, function(z) length(unique(z)))
+      apply(.mdirViewSlice(ch$allocations, v), 1, function(z) length(unique(z)))
     })
   }
   # Hyperparameters pooled across components (variance scales, GP populations)
@@ -265,7 +265,7 @@ assessConvergence <- function(mcmc_chains,
     for (i in seq_len(ncol(pairs))) {
       add_trace(paste0("phi[", pairs[1, i], ",", pairs[2, i], "]"), function(ch) ch$phis[, i])
       add_trace(paste0("agreement[", pairs[1, i], ",", pairs[2, i], "]"), function(ch) {
-        rowMeans(ch$allocations[, , pairs[1, i]] == ch$allocations[, , pairs[2, i]])
+        rowMeans(.mdirViewSlice(ch$allocations, pairs[1, i]) == .mdirViewSlice(ch$allocations, pairs[2, i]))
       })
     }
   }

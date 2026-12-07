@@ -5,8 +5,9 @@
 #' @param mcmc_samples Output from ``callMDI``.
 #' @param view The view for which to calculate the allocation probabilities.
 #' @param burn The number of iterations to treat as burn in (0 keeps every saved sample). As in ``processMCMCChain``, the initial state and ``floor(burn / thin)`` further saved samples are dropped.
-#' @param method The point estimate to use. ``method = 'mean'`` or
-#' ``method = 'median'``. ``'median'`` is the default.
+#' @param method The point estimate to use. ``method = 'mean'`` (the default)
+#' or ``method = 'median'``. Element-wise medians need not sum to one over the
+#' classes.
 #' @return An N x K matrix of class probabilities.
 #' @examples
 #'
@@ -71,18 +72,14 @@ calcAllocProb <- function(mcmc_samples, view, burn = 0, method = "mean") {
     )
     stop(.err)
   }
-  probs <- NULL
-  
+  if (!(is.character(method) && length(method) == 1 && method %in% c("mean", "median"))) {
+    stop("``method`` must be one of 'mean' or 'median'")
+  }
+
   if (method == "median") {
     probs <- apply(.alloc, c(1, 2), median)
-  }
-  if (method == "mean") {
+  } else {
     probs <- rowSums(.alloc, dims = 2) / dim(.alloc)[3]
-  }
-  if (length(probs) == 1) {
-    if (is.null(probs)) {
-      stop("``method`` must be one of 'mean' or 'median'")
-    }
   }
   probs
 }

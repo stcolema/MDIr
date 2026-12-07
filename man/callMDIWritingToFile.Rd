@@ -41,7 +41,10 @@ mean), 'TAGPM' (TAGM with GP prior on the mean), 'C' (categorical).}
 \item{K_max}{Vector indicating the number of components to include (the upper
 bound on the number of clusters in each dataset).}
 
-\item{initial_labels}{Initial clustering. $N x V$ matrix.}
+\item{initial_labels}{Initial clustering. $N x V$ matrix.
+In a semi-supervised view the values of the fixed items are class codes;
+see ``initial_labels`` in \code{\link{callMDI}} for how they are numbered and
+reported (``class_map``).}
 
 \item{fixed}{Which items are fixed in their initial label. $N x V$ matrix.}
 

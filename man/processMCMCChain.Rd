@@ -7,7 +7,7 @@
 processMCMCChain(
   mcmc_output,
   burn,
-  point_estimate_method = "median",
+  point_estimate_method = "mean",
   construct_psm = FALSE
 )
 }
@@ -16,8 +16,11 @@ processMCMCChain(
 
 \item{burn}{The number of MCMC samples to drop as part of a burn in.}
 
-\item{point_estimate_method}{Summary statistic used to define the point
-estimate. Must be ``'mean'`` or ``'median'``. ``'median'`` is the default.}
+\item{point_estimate_method}{Summary statistic of the sampled allocation
+probabilities used to define the point estimate in semi-supervised views.
+Must be ``'mean'`` (the default) or ``'median'``. Element-wise medians of a
+probability vector need not sum to one, so ``'median'`` can give rows of
+``allocation_probability`` that are not probability vectors.}
 
 \item{construct_psm}{Logical indicating if PSMs be constructed in the
 unsupervised views. Defaults to FALSE. If TRUE the PSM is constructed and
@@ -27,12 +30,18 @@ this is used to infer the point estimate rather than the sampled partitions.}
 A named list similar to the output of
 ``batchSemiSupervisedMixtureModel`` with some additional entries:
  * ``allocation_probability``: $(N x K)$ matrix. The point estimate of
- the allocation probabilities for each data point to each class.
+ the allocation probabilities for each data point to each class. In
+ semi-supervised views the columns are named by class code (see
+ ``class_map`` in \code{\link{callMDI}}).
 
  * ``prob``: $N$ vector. The point estimate of the probability of being
  allocated to the class with the highest probability.
 
- * ``pred``: $N$ vector. The predicted class for each sample.
+ * ``pred``: $N$ vector. The predicted class for each sample. In
+ semi-supervised views this uses the class codes of ``initial_labels``.
+
+A single retained draw is allowed; the point estimate of an unsupervised view
+is then that draw, relabelled 1, 2, ....
 }
 \description{
 Applies a burn in to and finds a point estimate for the output

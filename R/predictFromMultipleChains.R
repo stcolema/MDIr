@@ -3,8 +3,10 @@
 #' multiple chains of ``callMDI``.
 #' @param mcmc_outputs Output from ``runMCMCChains``
 #' @param burn The number of MCMC samples to drop as part of a burn in.
-#' @param point_estimate_method Summary statistic used to define the point
-#' estimate. Must be ``'mean'`` or ``'median'``. ``'median'`` is the default.
+#' @param point_estimate_method Summary statistic of the sampled allocation
+#' probabilities used to define the point estimate in semi-supervised views.
+#' Must be ``'mean'`` (the default) or ``'median'``. Element-wise medians of a
+#' probability vector need not sum to one.
 #' @param construct_psm Logical indicating if PSMs be constructed in the
 #' unsupervised views. Defaults to FALSE. If TRUE the PSM is constructed and
 #' this is used to infer the point estimate rather than the sampled partitions.
@@ -14,14 +16,16 @@
 #'
 #'  * ``allocation_probability``: List with an $(N x K)$ matrix for each
 #'    semi-supervised view. The point estimate of the allocation probabilities for
-#'    each data point to each class.
+#'    each data point to each class, with columns named by class code (see
+#'    ``class_map`` in \code{\link{callMDI}}).
 #'
 #'  * ``prob``: List with an $N$ vector for each semi-supervised view. The point
 #'    estimate of the probability of being allocated to the class with the
 #'    highest probability.
 #'
-#'  * ``pred``: List of $N$ vectorsfor each semi-supervised view. The predicted
-#'    class for each sample.
+#'  * ``pred``: List of $N$ vectors, one for each view. The predicted
+#'    class for each sample; in semi-supervised views this uses the class codes
+#'    of ``initial_labels``.
 #'
 #'  * ``allocations``: List of sampled allocations for each view. Columns
 #'    correspond to items being clustered, rows to MCMC samples.
@@ -54,7 +58,7 @@
 #' @export
 predictFromMultipleChains <- function(mcmc_outputs,
                                       burn,
-                                      point_estimate_method = "median",
+                                      point_estimate_method = "mean",
                                       construct_psm = FALSE,
                                       chains_already_processed = FALSE) {
   if (chains_already_processed) {
@@ -108,19 +112,11 @@ predictFromMultipleChains <- function(mcmc_outputs,
     stop("Wrong point estimate method given. Must be one of 'mean' or 'median'")
   }
 
-  # We burn the floor of burn / thin of these
-  eff_burn <- floor(burn / thin)
-
-  # We record only the floor of R / thin samples
-  eff_R <- floor(R / thin) - eff_burn
-
-  # The indices dropped as part of the burn in
-  dropped_indices <- seq(1, eff_burn)
-
   # Setup the output list
   merged_outputs <- list()
   merged_outputs$Semisupervised <- is_semisupervised
   merged_outputs$Overfitted <- is_overfitted
+  merged_outputs$class_map <- first_chain$class_map
 
   # I use lists rather than arrays for many of the outputs. This change is not
   # ideal (should build more consistently), but I prefer lists.
@@ -185,7 +181,7 @@ predictFromMultipleChains <- function(mcmc_outputs,
 
   merged_outputs$weights <- list()
   for (v in view_inds) {
-    merged_outputs$weights[[v]] <- do.call(rbind, lapply(processed_chains, function(x) x$weights[, , v, drop = TRUE]))
+    merged_outputs$weights[[v]] <- do.call(rbind, lapply(processed_chains, function(x) .mdirViewSlice(x$weights, v)))
   }
 
   first_chain <- TRUE
@@ -202,20 +198,20 @@ predictFromMultipleChains <- function(mcmc_outputs,
       in_first_chain <- (ii == 1)
 
       if (in_first_chain) {
-        merged_outputs$allocations[[v]] <- .alloc <- .curr_chain$allocations[, , v, drop = TRUE]
-        merged_outputs$outliers[[v]] <- .outliers <- .curr_chain$outliers[, , v, drop = TRUE]
-        merged_outputs$N_k[[v]] <- .n_k <- t(.curr_chain$N_k[, v, , drop = TRUE])
+        merged_outputs$allocations[[v]] <- .alloc <- .mdirViewSlice(.curr_chain$allocations, v)
+        merged_outputs$outliers[[v]] <- .outliers <- .mdirViewSlice(.curr_chain$outliers, v)
+        merged_outputs$N_k[[v]] <- .n_k <- t(matrix(.curr_chain$N_k[, v, ], nrow = dim(.curr_chain$N_k)[1]))
       } else {
         .prev <- .alloc
-        .current <- .curr_chain$allocations[, , v, drop = TRUE]
+        .current <- .mdirViewSlice(.curr_chain$allocations, v)
         merged_outputs$allocations[[v]] <- .alloc <- rbind(.prev, .current)
 
         .out_prev <- .outliers
-        .out_current <- .curr_chain$outliers[, , v, drop = TRUE]
+        .out_current <- .mdirViewSlice(.curr_chain$outliers, v)
         merged_outputs$outliers[[v]] <- .outliers <- rbind(.out_prev, .out_current)
 
         .n_k_prev <- .n_k
-        .n_k_current <- t(.curr_chain$N_k[, v, , drop = TRUE])
+        .n_k_current <- t(matrix(.curr_chain$N_k[, v, ], nrow = dim(.curr_chain$N_k)[1]))
         merged_outputs$N_k[[v]] <- .n_k <- rbind(.n_k_prev, .n_k_current)
       }
 
@@ -236,9 +232,10 @@ predictFromMultipleChains <- function(mcmc_outputs,
       # Normalise the probabilities
       .alloc_prob <- .alloc_prob / n_chains
 
-      merged_outputs$allocation_probability[[v]] <- .alloc_prob
-      merged_outputs$prob[[v]] <- .prob <- apply(.alloc_prob, 1, max)
-      merged_outputs$pred[[v]] <- apply(.alloc_prob, 1, which.max)
+      .summary <- .mdirSemiSupervisedSummary(.alloc_prob, .mdirClassCodes(processed_chains[[1]], v))
+      merged_outputs$allocation_probability[[v]] <- .summary$allocation_probability
+      merged_outputs$prob[[v]] <- .summary$prob
+      merged_outputs$pred[[v]] <- .summary$pred
     } else {
       merged_outputs$pred[[v]] <- suppressWarnings(salso::salso(.alloc))
     }

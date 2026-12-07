@@ -24,8 +24,8 @@ Description: Integrative clustering and semi-supervised prediction.
   multi-modal) setting such as multi-omics analysis. The package also includes 
   Bayesian mixture models. Densities allowed within MDI and the mixture model
   are Gaussian with full and diagonal covariance matrices, categorical, and
-  Gaussian with a Gaussian process (GP) prior on the mean parameter. The GP model
-  implemented can only handle data with common time points of equal separation.
+  Gaussian with a Gaussian process (GP) prior on the mean parameter. In the GP
+  model the time points are common to all items but need not be equally spaced.
   The Gaussian and GP models can be augmented with a global multivariate t
   distribution to handle outliers.
 Depends: R (>= 3.6.0)

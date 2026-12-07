@@ -7,7 +7,7 @@
 predictFromMultipleChains(
   mcmc_outputs,
   burn,
-  point_estimate_method = "median",
+  point_estimate_method = "mean",
   construct_psm = FALSE,
   chains_already_processed = FALSE
 )
@@ -17,8 +17,10 @@ predictFromMultipleChains(
 
 \item{burn}{The number of MCMC samples to drop as part of a burn in.}
 
-\item{point_estimate_method}{Summary statistic used to define the point
-estimate. Must be ``'mean'`` or ``'median'``. ``'median'`` is the default.}
+\item{point_estimate_method}{Summary statistic of the sampled allocation
+probabilities used to define the point estimate in semi-supervised views.
+Must be ``'mean'`` (the default) or ``'median'``. Element-wise medians of a
+probability vector need not sum to one.}
 
 \item{construct_psm}{Logical indicating if PSMs be constructed in the
 unsupervised views. Defaults to FALSE. If TRUE the PSM is constructed and
@@ -32,14 +34,16 @@ A named list of quantities related to prediction/clustering:
 
  * ``allocation_probability``: List with an $(N x K)$ matrix for each
    semi-supervised view. The point estimate of the allocation probabilities for
-   each data point to each class.
+   each data point to each class, with columns named by class code (see
+   ``class_map`` in \code{\link{callMDI}}).
 
  * ``prob``: List with an $N$ vector for each semi-supervised view. The point
    estimate of the probability of being allocated to the class with the
    highest probability.
 
- * ``pred``: List of $N$ vectorsfor each semi-supervised view. The predicted
-   class for each sample.
+ * ``pred``: List of $N$ vectors, one for each view. The predicted
+   class for each sample; in semi-supervised views this uses the class codes
+   of ``initial_labels``.
 
  * ``allocations``: List of sampled allocations for each view. Columns
    correspond to items being clustered, rows to MCMC samples.

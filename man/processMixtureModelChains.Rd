@@ -7,7 +7,7 @@
 processMixtureModelChains(
   mcmc_lst,
   burn,
-  point_estimate_method = "median",
+  point_estimate_method = "mean",
   construct_psm = FALSE
 )
 }
@@ -17,7 +17,8 @@ processMixtureModelChains(
 
 \item{burn}{Number of MCMC samples to discard as burn-in}
 
-\item{point_estimate_method}{Summary statistic: `'mean'` or `'median'`}
+\item{point_estimate_method}{Summary statistic: `'mean'` (default) or
+`'median'`}
 
 \item{construct_psm}{Logical. Construct PSMs for point estimates}
 }
