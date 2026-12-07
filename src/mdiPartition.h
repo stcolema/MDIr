@@ -125,8 +125,8 @@ double mdiSwapLogRatio(
 //
 //   p(x | w, phi, theta) = Z(w * g) / Z(w).
 //
-// Each column of g is rescaled by its maximum before the sum so that nothing
-// underflows; the rescaling is added back on the log scale. A column may hold
+// Each column of w * g is rescaled by its maximum, taken on the log scale, before
+// the sum so that nothing underflows; the rescaling is added back on the log scale. A column may hold
 // -Inf entries (a component an item cannot belong to, e.g. an observed label).
 
 // log Z(w * g), the log of the numerator above. log_g is K_max x L on the log

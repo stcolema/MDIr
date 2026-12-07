@@ -312,8 +312,11 @@ double mdiPhiRate(
 
 namespace {
 
-// w * g with each view's column rescaled by the maximum of its log g. Returns
-// false if a view has no finite entry. The summed rescaling is returned in shift.
+// w * g with each view's column divided by its largest entry. The rescaling is done
+// on the log scale, so a tiny weight on the best-fitting component cannot make the
+// whole column underflow. Entries with w = 0 or log g = -Inf are 0. Returns false
+// if a view has no positive finite entry. The summed log rescaling is returned in
+// shift.
 bool scaledWeights(
     const arma::mat& w,
     const arma::uvec& K,
@@ -327,15 +330,17 @@ bool scaledWeights(
   for(uword l = 0; l < L; l++) {
     double m = -arma::datum::inf;
     for(uword k = 0; k < K(l); k++) {
-      if(w(k, l) > 0.0) {
-        m = std::max(m, log_g(k, l));
+      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
+        m = std::max(m, std::log(w(k, l)) + log_g(k, l));
       }
     }
     if(!std::isfinite(m)) {
       return false;
     }
     for(uword k = 0; k < K(l); k++) {
-      G(k, l) = w(k, l) * std::exp(log_g(k, l) - m);
+      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
+        G(k, l) = std::exp(std::log(w(k, l)) + log_g(k, l) - m);
+      }
     }
     shift += m;
   }
@@ -539,18 +544,19 @@ arma::uvec mdiSampleJointBlock(
   for(uword j = 0; j < b; j++) {
     const uword l = block(j);
     K_block(j) = K(l);
+    // w * g rescaled on the log scale, as in scaledWeights()
     double top = -arma::datum::inf;
     for(uword k = 0; k < K(l); k++) {
-      if(w(k, l) > 0.0 && log_g(k, l) > top) {
-        top = log_g(k, l);
+      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
+        top = std::max(top, std::log(w(k, l)) + log_g(k, l));
       }
     }
     if(!std::isfinite(top)) {
       Rcpp::stop("No component has positive probability for an item in view %d.", (int) l + 1);
     }
     for(uword k = 0; k < K(l); k++) {
-      if(std::isfinite(log_g(k, l))) {
-        G(k, j) = w(k, l) * std::exp(log_g(k, l) - top);
+      if(w(k, l) > 0.0 && log_g(k, l) > -arma::datum::inf) {
+        G(k, j) = std::exp(std::log(w(k, l)) + log_g(k, l) - top);
       }
     }
     // Views outside the block, held at their current labels

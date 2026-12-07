@@ -1,5 +1,17 @@
 # mdir (development version)
 
+## Corrected: underflow when the best-fitting component has a tiny weight
+
+* The marginal likelihood of an item (the `joint_likelihood` trace, `pointwiseLogLik()`, the log predictive of
+  `predictMDI()`) and its class probabilities rescaled each view's column of `w * g` by the largest log-likelihood
+  alone. When the component that fits best has a tiny weight, as an empty component often does, the product across
+  views underflowed: three views with weight `1e-200` on the best component and a likelihood gap of 400 nats gave a log
+  marginal of `-Inf` (exact value `-1200`) and class probabilities of `NaN`. Each column is now rescaled by its largest
+  entry of `log(w) + log(g)`, which leaves the result unchanged up to rounding on ordinary inputs.
+* The joint allocation move (`joint_allocation`) rescaled in the same way. It could not stop, but when the best weight
+  was subnormal (an empty component at the floor of `rGamma()`) the other entries were rounded to a few multiples of
+  the smallest double and the draw was biased. It now uses the same rescaling.
+
 ## A hierarchical prior on the precision of the component-mean prior
 
 * `densityPrior()` has two new arguments, `kappa` (default `0.01`, the value that was hard-coded) and
