@@ -103,6 +103,13 @@
 #' below are unchanged.
 #' @param time_points Positions of the columns of Gaussian process views; see \code{\link{callMDI}}.
 #' @param fixed Not supported; any non-\code{NULL} value is an error (the prior start needs unsupervised models).
+#' @param K_max The number of components in each view: a positive integer for
+#' each view, or a single one used for every view. The default is
+#' \eqn{\min(\lfloor N / 2 \rfloor, 50)} per view.
+#' @param check_prior Logical. Report a message if the prior on the weights is on
+#' the side of the Rousseau and Mengersen (2011) threshold that duplicates rather
+#' than empties superfluous components (see \code{\link{mdiPrior}}). Set
+#' \code{options(mdir.quiet = TRUE)} to silence it globally.
 #' @param beta_start,start_sweeps Start the particles at inverse temperature
 #' \code{beta_start} after \code{start_sweeps} sweeps there, instead of at the prior. Conditional
 #' procedure: read the corresponding item under \emph{What is guaranteed}.
@@ -222,9 +229,7 @@ smcMDI <- function(X,
   N <- nrow(X[[1]])
   V <- length(X)
   P <- lapply(X, ncol)
-  if (is.null(K)) {
-    K <- rep(floor(N / 2), V)
-  }
+  K <- .mdirResolveKMax(K, N, V)
   if (check_prior) {
     for (m in .checkSparsity(X, types, K, prior)) message(m)
   }

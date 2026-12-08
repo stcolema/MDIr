@@ -3,7 +3,8 @@
 #' semi-supervised and unsupervised views.
 #' @param labels $N x V$ matrix of initial labels. The actual values passed only
 #' matter for semi-supervised views (i.e. the views for which some labels are
-#' observed).
+#' observed). Unless ``labels_as_intended = TRUE``, only the labels of the fixed
+#' items are used: the others are drawn here, and may be ``NA``.
 #' @param fixed $N x V$ matrix indicating which labels are observed and hence
 #' fixed. If the vth column has no 1's then this view is unsupervised.
 #' @param alpha The concentration parameter (vector).
@@ -44,11 +45,20 @@ generateInitialLabels <- function(labels, fixed, K, alpha,
     alpha_v <- alpha[v]
 
     if (labels_as_intended) {
+      if (anyNA(labels_v)) {
+        stop("View ", v, ": `initial_labels` contains NA. NA is allowed only for the unfixed items of a ",
+             "semi-supervised view, and only with `initial_labels_as_intended = FALSE`.", call. = FALSE)
+      }
       checkLabels(labels_v, K_v)
     } else {
       if (is_semisupervised[v]) {
+        if (anyNA(labels_v[fixed_v == 1])) {
+          stop("View ", v, ": `initial_labels` is NA for a fixed item. The labels of fixed items are the ",
+               "observed classes and must be given; NA is allowed only for unfixed items.", call. = FALSE)
+        }
 
-        # Assign the unobserved labels to an arbitrary class, in this case 1.
+        # The labels of unobserved items are ignored (they may be NA); assign
+        # them to an arbitrary class, in this case 1, until they are drawn below.
         labels_v[which(fixed_v == 0)] <- 1
 
         # Only need to check semisueprvised labels closely as all of the
@@ -96,6 +106,15 @@ generateInitialLabels <- function(labels, fixed, K, alpha,
   observed_classes <- sort(unique(labels[fixed == 1]))
   other <- sort(setdiff(unique(labels), observed_classes))
   match(labels, c(observed_classes, other)) - 1
+}
+
+# Internal: the number of distinct observed classes C of each view (0 for an
+# unsupervised view). In a semi-supervised view components 1, ..., C hold the
+# observed classes and are anchored; components C + 1, ..., K are exchangeable.
+.mdirNObservedClasses <- function(labels, fixed) {
+  vapply(seq_len(ncol(fixed)), function(v) {
+    length(unique(labels[fixed[, v] == 1, v]))
+  }, integer(1))
 }
 
 # Internal: for each view, the class code (in the user's `labels`) of each

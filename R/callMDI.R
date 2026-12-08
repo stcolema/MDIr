@@ -10,8 +10,16 @@
 #' with diagonal covariance matrix) 'MVN' (multivariate normal), 'TAGM'
 #' (t-adjust Gaussian mixture), 'GP' (MVN with Gaussian process prior on the
 #' mean), 'TAGPM' (TAGM with GP prior on the mean), 'C' (categorical).
-#' @param K_max Vector indicating the number of components to include (the upper
-#' bound on the number of clusters in each dataset).
+#' @param K_max The number of components in each view (the upper bound on the
+#' number of clusters): a positive integer for each view, or a single one used
+#' for every view. The default is \eqn{\min(\lfloor N / 2 \rfloor, 50)} per
+#' view. The model is an overfitted mixture (Rousseau and Mengersen, 2011),
+#' which needs more components than occupied clusters; after the run a message
+#' is given if a view has all its components occupied in more than 5\% of the
+#' saved draws (the initial state excluded), in which case raise ``K_max``
+#' (see ``check_prior``). Semi-supervised views with no component beyond their
+#' observed classes are not checked. The cost per sweep grows linearly with
+#' ``K_max``.
 #' @param control A \code{\link{mdirControl}} object: the proposal windows of the
 #' Gaussian process hyperparameters and whether and for how long they are adapted
 #' during burn in.
@@ -29,12 +37,23 @@
 #' given the codes \eqn{m + 1, \ldots, m + K - C}, where \eqn{m} is the largest
 #' code observed in any view, so they never coincide with a class observed in any
 #' view (views often share one coding, as from \code{\link{prepareMDILabels}}).
-#' A code given only to unobserved items, such as an "unknown" placeholder, is
-#' not reserved and can be reused. If every semi-supervised view observes the
-#' same codes \eqn{1, \ldots, C}, the codes of the components are
+#' These components are exchangeable, so their codes in ``class_map`` do not
+#' identify clusters; ``pred`` codes the clusters of items in unobserved
+#' classes \eqn{m + 1, m + 2, \ldots} from a point estimate of the partition
+#' (see \code{\link{processMCMCChain}}). If every semi-supervised view observes
+#' the same codes \eqn{1, \ldots, C}, the codes of the components are
 #' \eqn{1, \ldots, K}. The observed codes must be integers no larger than
 #' \eqn{K}, and, because unobserved items start at 1, there may be at most
 #' \eqn{K} distinct values among the observed codes and 1.
+#'
+#' Unless ``initial_labels_as_intended = TRUE``, the values of the unfixed items
+#' of a semi-supervised view are ignored (they are drawn from the proportions of
+#' the observed classes) and may be ``NA``. Use ``NA`` rather than a placeholder
+#' code for items of unknown class: a code given only to unobserved items is not
+#' reserved, and is taken into account in \eqn{m} only if some view observes it
+#' (\code{\link{prepareMDILabels}} turns placeholders into ``NA`` with its
+#' argument ``unknown``). ``NA`` is an error for a fixed item, and anywhere when
+#' ``initial_labels_as_intended = TRUE``.
 #' @param fixed Which items are fixed in their initial label. $N x V$ matrix of
 #' 0s and 1s. A view with any 1 is semi-supervised: the labels of its fixed
 #' items are held at their codes in ``initial_labels`` (see there for how the
@@ -66,8 +85,10 @@
 #' of the smallest spacing between them.
 #' @param check_prior Logical. Report a message if the prior on the weights is on
 #' the side of the Rousseau and Mengersen (2011) threshold that duplicates rather
-#' than empties superfluous components (see \code{\link{mdiPrior}}). Set
-#' \code{options(mdir.quiet = TRUE)} to silence it globally.
+#' than empties superfluous components (see \code{\link{mdiPrior}}), and, after
+#' the run, if a view has all its components occupied in more than 5\% of the
+#' saved draws (see ``K_max``). Set \code{options(mdir.quiet = TRUE)} to silence
+#' both globally.
 #' @param save_imputed Logical. Record the imputed value of every missing entry
 #' at every saved iteration (``FALSE`` by default).
 #' @param save_pointwise Logical. Record the log-likelihood of every item at every
@@ -134,7 +155,9 @@
 #' The per-item allocation probabilities (``allocation_probabilities``, an
 #' \eqn{N \times K \times} draws array per view) are recorded only for
 #' semi-supervised views, where they give the class probabilities. For other
-#' views the entry is ``NULL``; the allocations are in ``allocations``.
+#' views the entry is ``NULL``; the allocations are in ``allocations``. Their
+#' columns for components beyond the observed classes are not identified (see
+#' ``class_map``); \code{\link{processMCMCChain}} sums them in each draw.
 #'
 #' ``joint_likelihood`` is the log-likelihood of the data under the MDI model
 #' with the component assignments of every item summed out, at each saved
@@ -153,8 +176,25 @@
 #' ``initial_labels``) of component \eqn{k} (component \eqn{k - 1} in the 0-based
 #' ``allocations``); \code{NULL} for other views. Fits made before it was
 #' recorded are treated as having the codes \eqn{1, \ldots, K}.
+#' ``n_observed_classes`` is the number \eqn{C} of observed classes of each
+#' view (0 for unsupervised views). In a semi-supervised view the label-swap move
+#' of the sampler permutes only the components beyond the first \eqn{C}: these
+#' "extra" components hold no observed class and are exchangeable, so their
+#' codes in ``class_map`` are placeholders that do not identify a cluster from
+#' one draw (or chain) to the next. The summaries of
+#' \code{\link{processMCMCChain}}, \code{\link{predictFromMultipleChains}},
+#' \code{\link{compileConsensusClustering}} and \code{\link{predictMDI}}
+#' therefore report the observed classes and the summed probability of the
+#' extra components (``"new"``), and code the clusters of items in unobserved
+#' classes from a point estimate of the partition. Fits that do not record
+#' ``n_observed_classes`` (made by older versions) are summarised over all
+#' \eqn{K} components, as before, with a message.
 #' @references Neal, R. M. (2003). Slice sampling. \emph{Annals of Statistics},
 #' 31(3), 705-767.
+#'
+#' Rousseau, J. and Mengersen, K. (2011). Asymptotic behaviour of the posterior
+#' distribution in overfitted mixture models. \emph{Journal of the Royal
+#' Statistical Society B}, 73(5), 689-710.
 #' @examples
 #'
 #' N <- 100
@@ -242,10 +282,9 @@ callMDI <- function(X,
   # The number of measurements in each view
   P <- lapply(X, ncol)
 
-  # If no upper bound on K is passed set K to half of N
-  if (is.null(K)) {
-    K <- rep(floor(N / 2), V)
-  }
+  # The number of components in each view: a single value is used for every
+  # view; the default is min(floor(N / 2), 50)
+  K <- .mdirResolveKMax(K, N, V)
 
   no_labels_passed <- is.null(initial_labels)
   if (no_labels_passed) {
@@ -283,8 +322,7 @@ callMDI <- function(X,
     labels_as_intended = initial_labels_as_intended
   )
   class_map <- .mdirClassMap(user_labels, fixed, K)
-  # for(v in seq(V))
-  #   checkLabels(initial_labels[, v], K[v])
+  n_observed_classes <- .mdirNObservedClasses(user_labels, fixed)
 
   proposal_windows <- processProposalWindows(proposal_windows, types)
   time_points <- .mdirTimePoints(time_points, X, types)
@@ -377,6 +415,7 @@ callMDI <- function(X,
   mcmc_output$Semisupervised <- is_semisupervised
   mcmc_output$Overfitted <- rep(TRUE, V)
   mcmc_output$class_map <- class_map
+  mcmc_output$n_observed_classes <- n_observed_classes
 
   # Proposal windows if any used
   mcmc_output$proposal_windows <- proposal_windows
@@ -404,6 +443,11 @@ callMDI <- function(X,
   
   # Record how long the algorithm took
   mcmc_output$Time <- time_taken
+
+  # After the run: does a view fill every component?
+  if (check_prior) {
+    for (m in .mdirCheckSaturation(mcmc_output$N_k, K, n_observed_classes)) message(m)
+  }
 
   # A classed list (every `$` access still works): print() and summary() show
   # a report instead of the sampled arrays, see R/mdirFitMethods.R

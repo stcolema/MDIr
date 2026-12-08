@@ -21,11 +21,12 @@ test_that("allocation probabilities are recorded for semi-supervised views only"
 
   # downstream: point estimates for both kinds of view, and a clear error otherwise
   proc <- processMCMCChain(semi, burn = 10)
-  expect_equal(dim(proc$allocation_probability[[1]]), c(N, K[1]))
+  # the two observed classes and the summed extra components
+  expect_equal(dim(proc$allocation_probability[[1]]), c(N, 3))
   expect_null(proc$allocation_probability[[2]])
   expect_length(proc$pred[[2]], N)
   expect_error(calcAllocProb(unsup, 1), "semi-supervised")
-  expect_equal(dim(calcAllocProb(semi, 1)), c(N, K[1]))
+  expect_equal(dim(calcAllocProb(semi, 1)), c(N, 3))
 
   # nothing is stored in their place
   expect_lt(as.numeric(object.size(unsup$allocation_probabilities)), 1000)

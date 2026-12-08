@@ -9,7 +9,8 @@ generateInitialLabels(labels, fixed, K, alpha, labels_as_intended = FALSE)
 \arguments{
 \item{labels}{$N x V$ matrix of initial labels. The actual values passed only
 matter for semi-supervised views (i.e. the views for which some labels are
-observed).}
+observed). Unless ``labels_as_intended = TRUE``, only the labels of the fixed
+items are used: the others are drawn here, and may be ``NA``.}
 
 \item{fixed}{$N x V$ matrix indicating which labels are observed and hence
 fixed. If the vth column has no 1's then this view is unsupervised.}

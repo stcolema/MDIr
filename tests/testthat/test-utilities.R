@@ -37,9 +37,11 @@ test_that("calcAllocProb drops the initial state and floor(burn / thin) samples"
   f <- callMDI(X, n_iter = 50, thin = 5, types = c("G", "G"), K_max = c(4, 4), initial_labels = lab,
                fixed = fixed, check_prior = FALSE)
   a <- f$allocation_probabilities[[1]]
-  expect_equal(calcAllocProb(f, 1, burn = 0, method = "mean"), rowSums(a, dims = 2) / 11)
-  expect_equal(calcAllocProb(f, 1, burn = 2, method = "mean"), rowSums(a[, , -1], dims = 2) / 10)
-  expect_equal(calcAllocProb(f, 1, burn = 10, method = "mean"), rowSums(a[, , -(1:3)], dims = 2) / 8)
+  # two observed classes, then the summed extra components 3 and 4
+  collapse <- function(m) cbind(m[, 1:2], rowSums(m[, 3:4]))
+  expect_equal(unname(calcAllocProb(f, 1, burn = 0, method = "mean")), collapse(rowSums(a, dims = 2) / 11))
+  expect_equal(unname(calcAllocProb(f, 1, burn = 2, method = "mean")), collapse(rowSums(a[, , -1], dims = 2) / 10))
+  expect_equal(unname(calcAllocProb(f, 1, burn = 10, method = "mean")), collapse(rowSums(a[, , -(1:3)], dims = 2) / 8))
   expect_error(calcAllocProb(f, 1, burn = 50, method = "mean"), "no saved")
 })
 

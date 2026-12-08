@@ -104,8 +104,14 @@ numericToLabels <- function(labels, class_map) {
 #' from unique labels across all views
 #' @param fixed_list Optional list of N x V matrices indicating fixed labels. 
 #' If provided, validates that observed classes match the global class set
+#' @param unknown Optional vector of placeholder values (for example
+#' `"unknown"`) given to items whose class is not observed. Labels equal to any
+#' of them become `NA` and are left out of the class map, so no class code is
+#' spent on them. \code{\link{callMDI}} accepts `NA` for the unfixed items of a
+#' semi-supervised view (unless `initial_labels_as_intended = TRUE`).
 #' @returns List with:
-#' * `labels_matrix`: N x V matrix of contiguous integer labels (1:K)
+#' * `labels_matrix`: N x V matrix of contiguous integer labels (1:K), `NA`
+#' for missing labels and those in `unknown`
 #' * `class_map`: The class mapping used
 #' * `original_K`: Vector of K values per view before remapping
 #' * `global_K`: Total number of unique classes across all views
@@ -119,9 +125,15 @@ numericToLabels <- function(labels, class_map) {
 #' result <- prepareMDILabels(list(labels_v1, labels_v2))
 #' # result$labels_matrix contains contiguous 1:5 for both views
 #' # result$view_class_sets shows which classes appear in each view
+#'
+#' # Items of unknown class are marked by a placeholder
+#' labels_v3 <- sample(c("A", "C", "unknown"), 100, replace = TRUE)
+#' result <- prepareMDILabels(list(labels_v1, labels_v3), unknown = "unknown")
+#' fixed <- 1 * !is.na(result$labels_matrix)
 prepareMDILabels <- function(labels_list,
                              class_map = NULL,
-                             fixed_list = NULL) {
+                             fixed_list = NULL,
+                             unknown = NULL) {
   
   # Input validation
   if (!is.list(labels_list)) {
@@ -136,6 +148,16 @@ prepareMDILabels <- function(labels_list,
     if (length(labels_list[[v]]) != N) {
       stop(paste("View", v, "has different number of samples"))
     }
+  }
+
+  # Placeholders for unobserved classes become NA
+  if (!is.null(unknown)) {
+    unknown <- as.character(unknown)
+    labels_list <- lapply(labels_list, function(x) {
+      x <- as.character(x)
+      x[x %in% unknown] <- NA_character_
+      x
+    })
   }
   
   # Create class map if not provided

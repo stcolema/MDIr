@@ -18,12 +18,24 @@ or ``method = 'median'``. Element-wise medians need not sum to one over the
 classes.}
 }
 \value{
-An N x K matrix of class probabilities.
+An \eqn{N \times (C + 1)} matrix: a column for each of the \eqn{C}
+observed classes, named by its code (see ``class_map`` in
+\code{\link{callMDI}}), then the column ``"new"``, the summed probability of
+the other components. If \eqn{K = C} there is no ``"new"`` column. For fits
+that do not record ``n_observed_classes`` (made by older versions), the
+\eqn{N \times K} matrix of all components, as before.
 }
 \description{
-Calculate the empirical allocation probability for each class
-based on the sampled allocation probabilities. Only makes sense in
-semi-supervised views.
+Calculate the point estimate of the allocation probability of
+each item to each class from the sampled (Rao-Blackwellised) allocation
+probabilities. Only makes sense in semi-supervised views.
+
+Only the components that hold an observed class are identified: the other
+("extra") components are exchangeable and the sampler permutes them, so the
+average of one of their columns mixes different clusters. The probabilities
+of the extra components are therefore summed in each draw (the probability
+of belonging to a class not among the observed ones) before the draws are
+summarised.
 }
 \examples{
 

@@ -32,18 +32,27 @@ been processed already.}
 \value{
 A named list of quantities related to prediction/clustering:
 
- * ``allocation_probability``: List with an $(N x K)$ matrix for each
-   semi-supervised view. The point estimate of the allocation probabilities for
-   each data point to each class, with columns named by class code (see
-   ``class_map`` in \code{\link{callMDI}}).
+ * ``allocation_probability``: List with an \eqn{N \times (C + 1)} matrix
+   for each semi-supervised view with \eqn{C} observed classes: the mean over
+   chains of each chain's point estimate (see \code{\link{processMCMCChain}}).
+   The columns are the observed classes, named by code (see ``class_map`` in
+   \code{\link{callMDI}}), then ``"new"``, the summed probability of the
+   components that hold no observed class. These components are
+   exchangeable and need not correspond between chains, so only their sum is
+   averaged. There is no ``"new"`` column if \eqn{K = C}. This used to have a
+   column for each of the \eqn{K} components (a breaking change).
 
- * ``prob``: List with an $N$ vector for each semi-supervised view. The point
-   estimate of the probability of being allocated to the class with the
-   highest probability.
+ * ``prob``: List with an $N$ vector for each semi-supervised view: the
+   largest entry of each row of ``allocation_probability``.
 
  * ``pred``: List of $N$ vectors, one for each view. The predicted
-   class for each sample; in semi-supervised views this uses the class codes
-   of ``initial_labels``.
+   class for each sample. In a semi-supervised view an item whose most
+   probable column is an observed class gets that class's code (from
+   ``initial_labels``). The other items belong to a class not among the
+   observed ones: they are clustered by \code{salso::salso} on the
+   allocations of the view pooled across chains, and the clusters get the
+   codes \eqn{m + 1, m + 2, \ldots} in order of first appearance, where
+   \eqn{m} is the largest code observed in any view.
 
  * ``allocations``: List of sampled allocations for each view. Columns
    correspond to items being clustered, rows to MCMC samples.

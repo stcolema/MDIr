@@ -9,8 +9,9 @@
 #' ``thin=50`` only every 50th sample is kept.
 #' @param types Character vector indicating density type to use. 'MVN'
 #' (multivariate normal), 'TAGM' (t-adjust Gaussian mixture) or 'C' (categorical).
-#' @param K_max Vector indicating the number of components to include (the upper
-#' bound on the number of clusters in each dataset).
+#' @param K_max The number of components in each view: a positive integer for
+#' each view, or a single one used for every view. The default is
+#' \eqn{\min(\lfloor N / 2 \rfloor, 50)} per view. See \code{\link{callMDI}}.
 #' @param control A \code{\link{mdirControl}} object: the proposal windows of the
 #' Gaussian process hyperparameters and whether and for how long they are adapted
 #' during burn in.
@@ -118,7 +119,7 @@ runMCMCChains <- function(X,
   n_cores <- .mdirResolveCores(n_cores, n_chains)
 
   # report prior warnings once rather than for every chain
-  if (is.null(K)) K_used <- rep(floor(nrow(X[[1]]) / 2), length(X)) else K_used <- K
+  K_used <- .mdirResolveKMax(K, nrow(X[[1]]), length(X))
   for (m in .checkSparsity(X, types, K_used, prior)) message(m)
 
   fit_one <- function() {
@@ -126,7 +127,7 @@ runMCMCChains <- function(X,
       n_iter,
       thin,
       types,
-      K_max = K_max,
+      K_max = K_used,
       initial_labels = initial_labels,
       fixed = fixed,
       alpha = alpha,
@@ -177,6 +178,14 @@ runMCMCChains <- function(X,
           "Chain %d/%d: finished in %s.", ii, n_chains, .mdirFormatTime(mcmc_lst[[ii]]$Time)
         ))
       }
+    }
+  }
+
+  # After the run: does a view fill every component? (once per chain)
+  for (ii in seq_len(n_chains)) {
+    chain_label <- if (n_chains > 1) sprintf("Chain %d, view", ii) else "View"
+    for (m in .mdirCheckSaturation(mcmc_lst[[ii]]$N_k, K_used, mcmc_lst[[ii]]$n_observed_classes, chain_label)) {
+      message(m)
     }
   }
 

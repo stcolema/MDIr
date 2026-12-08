@@ -82,9 +82,7 @@ simulatePriorPredictive <- function(X,
   if (is.null(K)) {
     K <- rep(min(10, floor(N / 2)), V)
   }
-  if (length(K) == 1) {
-    K <- rep(K, V)
-  }
+  K <- .mdirResolveKMax(K, N, V)
   codes <- .typeCodes(types)
   time_points <- .mdirTimePoints(time_points, X, types)
   raw <- simulatePriorPredictiveCpp(X, as.integer(K), codes$density, codes$outlier,

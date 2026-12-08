@@ -1,5 +1,59 @@
 # mdir (development version)
 
+## Breaking: semi-supervised summaries report identified quantities only
+
+* In a semi-supervised view the components that hold an observed class are anchored, but the others (the "extra"
+  components of the overfitted mixture) are exchangeable, and the sampler's label-swap move permutes them within a
+  chain; different chains need not agree either. The mean of one extra component's column was therefore not
+  identified, and taking `pred` as the argmax over all `K` columns could split one unobserved cluster across codes or
+  merge different ones (two clusters whose components were swapped between two chains were merged).
+* **The shape of `allocation_probability` has changed.** For a view with `C` observed classes and `K > C` components
+  it is now `N x (C + 1)` instead of `N x K`, in `processMCMCChain()`, `processMCMCChains()`,
+  `predictFromMultipleChains()`, `compileConsensusClustering()`, `processMixtureModelChain()` and `calcAllocProb()`: a
+  column for each observed class (named by its code), then a column `"new"`, the probability of belonging to a class
+  not among the observed ones. Each draw's sum over the extra components does not depend on how they are labelled,
+  so this column can be averaged over draws and pooled across chains. With `K = C` there is no `"new"` column. The
+  `class_probability` of `predictMDI()` is collapsed in the same way.
+* `prob` is the row maximum of that matrix. `pred` is the code of the most probable observed class; items whose most
+  probable column is `"new"` are split into clusters by `salso::salso()` on the view's allocations (pooled across
+  chains where applicable), and the clusters get the codes `m + 1`, `m + 2`, ... in order of first appearance, where
+  `m` is the largest code observed in any view. This adds one `salso::salso()` call per semi-supervised view that has
+  such items. `predictFromMultipleChains()` clusters them once, on the pooled draws.
+* The raw per-draw probabilities (`allocation_probabilities`, `N x K x draws`) are kept; their extra columns are not
+  identified. Fits now record `n_observed_classes`. Fits made before it was recorded are summarised over all `K`
+  columns as before, with a message.
+
+## `K_max`
+
+* A single `K_max` is now used for every view in `callMDI()`, `callMDIWritingToFile()`, `runMCMCChains()`,
+  `runMCMCChainsSavingToFile()`, `fitMDI()`, `smcMDI()`, `smcReplicates()`, `adaptLadder()` and
+  `simulatePriorPredictive()`; before, a scalar with several views failed with "missing value where TRUE/FALSE
+  needed". Any other length than 1 or the number of views, or a value that is not a positive integer, is an error
+  with a clear message.
+* The default `K_max` is now `min(floor(N / 2), 50)` per view instead of `floor(N / 2)`. Small data sets are
+  unchanged; large ones no longer pay `O(N)` components per item and sweep.
+* After the run, `callMDI()` (with `check_prior = TRUE`), `runMCMCChains()`, `fitMDI()`, `callMixtureModel()` and
+  `readInSavedSamples()` give a message if a view has all its components occupied in more than 5% of the saved draws:
+  the overfitted-mixture argument (Rousseau and Mengersen, 2011) needs more components than occupied clusters.
+  `options(mdir.quiet = TRUE)` silences it.
+
+## Semi-supervised fits written to file
+
+* `readInSavedSamples()` now gives semi-supervised views the per-draw class probabilities `processMCMCChain()` needs
+  (observed classes plus `"new"`). The sampler does not yet write them, so they are the frequencies of the saved
+  allocations, with a message that this is a Monte Carlo estimate with a higher variance than the Rao-Blackwellised
+  one. Files `MDIAllocProbSample<s>.bin` holding the Rao-Blackwellised probabilities are read if present.
+  `readInSavedSamples()` also computes `N_k`.
+
+## Unobserved items: `NA` instead of placeholder codes
+
+* With `initial_labels_as_intended = FALSE`, the labels of the unfixed items of a semi-supervised view are ignored,
+  and they may now be `NA` (`NA` is still an error for fixed items, and anywhere with
+  `initial_labels_as_intended = TRUE`). A placeholder code given only to unobserved items is not reserved and could
+  equal a code of a new cluster.
+* `prepareMDILabels()` has a new argument `unknown`: labels equal to any of its values become `NA` and are left out
+  of the class map. The README example uses `prepareMDILabels(..., unknown = "unknown")`.
+
 ## Corrected: underflow when the best-fitting component has a tiny weight
 
 * The marginal likelihood of an item (the `joint_likelihood` trace, `pointwiseLogLik()`, the log predictive of
@@ -31,15 +85,15 @@
   `compileConsensusClustering()` and `processMixtureModelChain()` uses it. Components that hold no observed class
   are given the codes `m + 1`, `m + 2`, ..., where `m` is the largest code observed in any view, so that they cannot
   equal a class observed in this view or another (views often share one coding, as from `prepareMDILabels()`); a
-  code given only to unobserved items, such as an "unknown" placeholder, is not reserved. The columns of
+  code given only to unobserved items, such as an "unknown" placeholder, is not reserved (use `NA`, see above). The columns of
   `allocation_probability` and of the `class_probability` of `predictMDI()` are named by code. If every
   semi-supervised view observes the same codes 1, ..., C the output is unchanged apart from the column names; other
   codes (0-based codes, codes with gaps, or views observing different sets of classes) now give different `pred`
   values. Fits saved without `class_map` are processed as before apart from the column names, which are 1, ..., K.
   `predictFromMultipleChains()` and `compileConsensusClustering()` stop if the chains record different codes. The
   accepted codes are unchanged (integers no larger than `K`; see `initial_labels` in `?callMDI`). Fits written to file
-  by `callMDIWritingToFile()` record `class_map`, but semi-supervised views of such fits still cannot be processed,
-  as they hold no allocation probabilities.
+  by `callMDIWritingToFile()` record `class_map` (semi-supervised views of such fits can be processed since the
+  change above).
 * The default `point_estimate_method` of `processMCMCChain()`, `processMCMCChains()`, `predictFromMultipleChains()`,
   `processMixtureModelChain()` and `processMixtureModelChains()` is now `"mean"`, as in `compileConsensusClustering()`
   and `calcAllocProb()`. Element-wise medians of the sampled allocation probabilities need not sum to one (the draws

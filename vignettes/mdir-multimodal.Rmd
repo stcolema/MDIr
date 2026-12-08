@@ -596,8 +596,12 @@ held_out <- setdiff(seq_len(N), known)
 mean(ss_pred$pred[[1]][held_out] == z1[held_out])    # accuracy on the held-out items
 ```
 
-The class probabilities are in `ss_pred$allocation_probability[[1]]` (items by
-components). Check them in the same way as the clusters: how well calibrated are
+The class probabilities are in `ss_pred$allocation_probability[[1]]`: a column
+for each observed class, then the column `"new"`, the probability of belonging to
+a class not among the observed ones. The components that hold no observed class
+are exchangeable, and the sampler permutes them, so only their summed probability
+is reported. Items whose most probable column is `"new"` get codes above the
+observed ones, clustered by a point estimate of the partition. Check them in the same way as the clusters: how well calibrated are
 the high-probability predictions on items whose class you hold out?
 
 ## What to report

@@ -47,14 +47,14 @@ Only a subset of proteins have experimentally validated localizations ("markers"
 markers1 <- fData(HEK293T2011)[common_proteins, "markers"]
 markers2 <- fData(HEK293T2011goCC)[common_proteins, "markers"]
 
-# Convert character labels to integer cluster assignments
-label_prep <- prepareMDILabels(list(markers1, markers2))
+# Convert character labels to integer class codes. Proteins without a marker
+# are labelled "unknown": `unknown =` turns them into NA, so that no class
+# code is spent on the placeholder
+label_prep <- prepareMDILabels(list(markers1, markers2), unknown = "unknown")
 initial_labels <- label_prep$labels_matrix
 
 # Create fixed matrix: 1 = known label (observed), 0 = unknown (infer)
-fixed <- matrix(0, nrow(X1), 2)
-fixed[, 1] <- ifelse(markers1 != "unknown", 1, 0)
-fixed[, 2] <- ifelse(markers2 != "unknown", 1, 0)
+fixed <- 1 * !is.na(initial_labels)
 
 # Allow model to discover clusters beyond known organelles
 all_markers <- getMarkerClasses(HEK293T2011)
@@ -88,11 +88,12 @@ mdi_result <- callMDI(
 processed_mdi <- processMCMCChain(mdi_result, burn = 3000, construct_psm = TRUE)
 
 # Point estimates: most probable localization for each protein. `pred` is in the
-# codes of `initial_labels`; components that hold no marker class have codes
-# above every marker code and are reported as new clusters.
+# codes of `initial_labels`. A protein whose most probable class is none of the
+# marker classes (the "new" column of `allocation_probability`) is put in a new
+# cluster; new clusters have codes above every marker code.
 marker_codes <- unique(initial_labels[fixed == 1])
 toLocalisation <- function(pred) {
-  out <- paste("new cluster", pred)
+  out <- paste("new cluster", pred - max(marker_codes))
   known <- pred %in% marker_codes
   out[known] <- numericToLabels(pred[known], label_prep$class_map)
   out
@@ -106,7 +107,10 @@ comparison <- data.frame(
   dataset1 = pred_dataset1,
   dataset2 = pred_dataset2,
   prob1 = processed_mdi$prob[[1]],  # Confidence in prediction
-  prob2 = processed_mdi$prob[[2]]
+  prob2 = processed_mdi$prob[[2]],
+  # Probability of a localisation other than the marker classes
+  new1 = processed_mdi$allocation_probability[[1]][, "new"],
+  new2 = processed_mdi$allocation_probability[[2]][, "new"]
 )
 
 # Examine discordant predictions (biological outliers or poor integration)

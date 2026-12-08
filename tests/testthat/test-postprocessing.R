@@ -84,9 +84,9 @@ test_that("semi-supervised predictions use the class codes of initial_labels", {
   expect_true(all(pr$pred[[1]] %in% fit$class_map[[1]]))
   expect_equal(unname(pr$pred[[1]][d$fixed[, 1] == 1]), d$truth[d$fixed[, 1] == 1])
   expect_gt(mean(pr$pred[[1]] == d$truth), 0.95)
-  expect_identical(colnames(pr$allocation_probability[[1]]), c("1", "3", "5", "6", "7"))
+  expect_identical(colnames(pr$allocation_probability[[1]]), c("1", "3", "5", "new"))
   # Column k of the allocation probabilities is component k - 1 of the sampler
-  expect_equal(unname(pr$allocation_probability[[1]]), calcAllocProb(fit, 1, burn = 50))
+  expect_equal(pr$allocation_probability[[1]], calcAllocProb(fit, 1, burn = 50))
 
   # A fit saved before class_map was recorded keeps the sampler's numbering
   old <- fit
@@ -101,7 +101,7 @@ test_that("semi-supervised predictions use the class codes of initial_labels", {
                       initial_labels = d$labels, fixed = d$fixed)
   pooled <- predictFromMultipleChains(ch, burn = 30)
   expect_gt(mean(pooled$pred[[1]] == d$truth), 0.95)
-  expect_identical(colnames(pooled$allocation_probability[[1]]), c("1", "3", "5", "6", "7"))
+  expect_identical(colnames(pooled$allocation_probability[[1]]), c("1", "3", "5", "new"))
   expect_identical(pooled$class_map, fit$class_map)
   cc <- compileConsensusClustering(ch)
   expect_gt(mean(cc$pred[[1]] == d$truth), 0.95)
@@ -109,7 +109,7 @@ test_that("semi-supervised predictions use the class codes of initial_labels", {
   # Prediction of new items names the class probabilities by code
   new <- matrix(c(-6, -6, 6, 6), 2, 2, byrow = TRUE)
   np <- predictMDI(ch, list(d$X), new, burn = 30)
-  expect_identical(colnames(np$class_probability[[1]]), c("1", "3", "5", "6", "7"))
+  expect_identical(colnames(np$class_probability[[1]]), c("1", "3", "5", "new"))
   expect_equal(unname(apply(np$class_probability[[1]], 1, which.max)), c(1, 3))
 
   # A single view through callMixtureModel
@@ -146,7 +146,7 @@ test_that("the default allocation probabilities are probability vectors", {
   expect_equal(pr$allocation_probability[[1]],
                processMCMCChain(fit, burn = 30, point_estimate_method = "mean")$allocation_probability[[1]])
   expect_equal(dim(processMCMCChain(fit, burn = 30, point_estimate_method = "median")$allocation_probability[[1]]),
-               c(nrow(d$X), 5))
+               c(nrow(d$X), 4))
 })
 
 test_that("calcAllocProb rejects an unknown method", {

@@ -28,17 +28,46 @@ this is used to infer the point estimate rather than the sampled partitions.}
 }
 \value{
 A named list similar to the output of
-``batchSemiSupervisedMixtureModel`` with some additional entries:
- * ``allocation_probability``: $(N x K)$ matrix. The point estimate of
- the allocation probabilities for each data point to each class. In
- semi-supervised views the columns are named by class code (see
- ``class_map`` in \code{\link{callMDI}}).
+``batchSemiSupervisedMixtureModel`` with some additional entries, given per
+view. For a semi-supervised view with \eqn{C} observed classes and
+\eqn{K} components:
+ * ``allocation_probability``: \eqn{N \times (C + 1)} matrix. A column
+ for each observed class, named by its code (see ``class_map`` in
+ \code{\link{callMDI}}), holding the point estimate (mean or median over
+ draws) of the Rao-Blackwellised probability of that class; then the
+ column ``"new"``, the point estimate of the summed probability of the other
+ \eqn{K - C} components, i.e. of belonging to a class not among the
+ observed ones. If \eqn{K = C} there is no ``"new"`` column. This used to
+ be an \eqn{N \times K} matrix (a breaking change): the components that
+ hold no observed class are exchangeable and the sampler's label-swap move
+ permutes them, so the mean of any one of their columns mixes different
+ clusters, whereas their sum in each draw does not depend on their labels.
 
- * ``prob``: $N$ vector. The point estimate of the probability of being
- allocated to the class with the highest probability.
+ * ``prob``: \eqn{N} vector, the largest entry of each row of
+ ``allocation_probability``.
 
- * ``pred``: $N$ vector. The predicted class for each sample. In
- semi-supervised views this uses the class codes of ``initial_labels``.
+ * ``pred``: \eqn{N} vector, the predicted class of each item. If the
+ largest entry of its row is an observed class, ``pred`` is that class's
+ code. Otherwise the item belongs to an unobserved class: these items are
+ split into clusters by a label-invariant point estimate of the partition,
+ \code{salso::salso} on the sampled allocations of the view, restricted to
+ them, and the clusters are coded \eqn{m + 1, m + 2, \ldots} in order of
+ first appearance, where \eqn{m} is the largest code observed in any view.
+ This calls \code{salso::salso} once for each semi-supervised view with
+ such items, which costs about as much as the point estimate of an
+ unsupervised view.
+
+ * ``allocation_probabilities``: the sampled probabilities of every
+ component after the burn in (\eqn{N \times K \times} draws), kept as
+ recorded. Their columns beyond the first \eqn{C} are not identified.
+
+For an unsupervised view ``pred`` is \code{salso::salso} on the sampled
+allocations, and ``allocation_probability`` and ``prob`` are \code{NULL}.
+
+Fits that do not record ``n_observed_classes`` (made by older versions) are
+summarised as before, over all \eqn{K} components with the codes of
+``class_map`` (or \eqn{1, \ldots, K}), with a message that the columns of
+the extra components are not identified.
 
 A single retained draw is allowed; the point estimate of an unsupervised view
 is then that draw, relabelled 1, 2, ....

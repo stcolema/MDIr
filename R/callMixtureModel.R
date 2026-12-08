@@ -68,6 +68,7 @@ callMixtureModel <- function(X,
   n_iter <- .mdirRenamedArg(if (missing(n_iter)) NULL else n_iter, R, "n_iter", "R", "callMixtureModel", required = TRUE)
   K_max <- .mdirRenamedArg(if (missing(K_max)) NULL else K_max, K, "K_max", "K", "callMixtureModel")
   if (is.null(K_max)) K_max <- 75
+  K_max <- .mdirResolveKMax(K_max, 1, 1)
   K <- K_max
   control <- .mdirResolveControl(
     missing(control), control,
@@ -127,6 +128,7 @@ callMixtureModel <- function(X,
     labels_as_intended = initial_labels_as_intended
   )
   class_map <- .mdirClassMap(user_labels, fixed, K)[[1]]
+  n_observed_classes <- .mdirNObservedClasses(user_labels, fixed)
   # for(v in seq(V))
   checkLabels(initial_labels, K)
 
@@ -220,6 +222,7 @@ callMixtureModel <- function(X,
 
   mcmc_output$Overfitted <- TRUE
   mcmc_output$class_map <- class_map
+  mcmc_output$n_observed_classes <- n_observed_classes
   if (is_semisupervised) {
     known_labels <- which(fixed == 1)
     K_fix <- length(unique(initial_labels[known_labels]))
@@ -240,6 +243,10 @@ callMixtureModel <- function(X,
   
   # Record how long the algorithm took
   mcmc_output$Time <- time_taken
+
+  # After the run: are all K components occupied?
+  N_k <- array(mcmc_output$N_k, c(nrow(mcmc_output$N_k), 1, ncol(mcmc_output$N_k)))
+  for (m in .mdirCheckSaturation(N_k, K, n_observed_classes, label = "View")) message(m)
 
   mcmc_output
 }

@@ -10,11 +10,33 @@
 #' constructed.
 #' @param point_estimate_method Point estimate method for allocation
 #' probabilities in semi-supervised views. One of ``"mean"`` (the default) or
-#' ``"median"``. In semi-supervised views ``pred`` uses the class codes of
-#' ``initial_labels`` (see ``class_map`` in \code{\link{callMDI}}).
+#' ``"median"``.
 #' @param ... Arguments passed to ``salso::salso`` for inferring a point
-#' estimate in unsupervised views.
-#' @returns A named list similar to the output of ``runMCMCChains``.
+#' estimate in unsupervised views, and for clustering the items of unobserved
+#' classes in semi-supervised views.
+#' @returns A named list similar to the output of ``runMCMCChains``. In a
+#' semi-supervised view with \eqn{C} observed classes:
+#'
+#'  * ``allocation_probability`` is an \eqn{N \times (C + 1)} matrix, the mean
+#'  over the \eqn{W} chains of the probability of each observed class (columns
+#'  named by code, see ``class_map`` in \code{\link{callMDI}}) and of the summed
+#'  probability of the other components (``"new"``) at iteration ``D``. The
+#'  other components are exchangeable and need not correspond between chains,
+#'  so only their sum is identified. There is no ``"new"`` column if
+#'  \eqn{K = C}. This used to have a column for each of the \eqn{K}
+#'  components (a breaking change).
+#'
+#'  * ``prob`` is the largest entry of each row of ``allocation_probability``.
+#'
+#'  * ``pred`` is the code of the most probable observed class. Items whose most
+#'  probable column is ``"new"`` are clustered by \code{salso::salso} on the
+#'  sampled allocations of the view, and the clusters get the codes
+#'  \eqn{m + 1, m + 2, \ldots} in order of first appearance, where \eqn{m} is
+#'  the largest code observed in any view.
+#'
+#'  * ``allocation_probabilities`` holds the sampled probabilities of every
+#'  component at iteration ``D`` (items x components x chains). The columns of
+#'  the components that hold no observed class are not identified.
 #' @examples
 #' \donttest{
 #' N <- 500
@@ -106,7 +128,8 @@ compileConsensusClustering <- function(mcmc_lst, D = NULL, W = NULL,
     cc_lst$outliers[[v]] <- cc_lst$allocations[[v]] <- matrix(0, W, N)
     cc_lst$N_k[[v]] <- cc_lst$weights[[v]] <- matrix(0, W, K[v])
     if (is_semisupervised[v]) {
-      cc_lst$allocation_probabilities[[v]] <- array(0, c(N, K[v], W))
+      # As stored in the chains: K columns, or C + 1 for fits read from file
+      cc_lst$allocation_probabilities[[v]] <- array(0, c(N, dim(first_chain$allocation_probabilities[[v]])[2], W))
     }
     cc_lst$hypers[[v]] <- cc_lst$acceptance_count[[v]] <- NA
     if (gp_used[v]) {
@@ -134,6 +157,9 @@ compileConsensusClustering <- function(mcmc_lst, D = NULL, W = NULL,
       cc_lst$N_k[[v]][w, ] <- .mcmc$N_k[seq(1, K[v]), v, sample_used]
       cc_lst$weights[[v]][w, ] <- .mcmc$weights[sample_used, seq_len(K[v]), v]
       if (is_semisupervised[v]) {
+        if (!identical(dim(.mcmc$allocation_probabilities[[v]])[2], dim(cc_lst$allocation_probabilities[[v]])[2])) {
+          stop("The chains store allocation probabilities of different widths for view ", v, ".", call. = FALSE)
+        }
         cc_lst$allocation_probabilities[[v]][, , w] <- .mcmc$allocation_probabilities[[v]][, , sample_used]
       }
 
@@ -154,9 +180,15 @@ compileConsensusClustering <- function(mcmc_lst, D = NULL, W = NULL,
 
       # The estimate of the allocation probability matrix, the probability of the
       # most probable class and the predicted class
+      .info <- .mdirClassInfo(cc_lst, v)
+      if (!.info$identified) {
+        .mdirUnidentifiedMessage(v)
+      }
       .summary <- .mdirSemiSupervisedSummary(
         calcAllocProb(cc_lst, v, method = point_estimate_method),
-        .mdirClassCodes(cc_lst, v)
+        .info,
+        cc_lst$allocations[[v]],
+        ...
       )
       cc_lst$allocation_probability[[v]] <- .summary$allocation_probability
       cc_lst$prob[[v]] <- .summary$prob
