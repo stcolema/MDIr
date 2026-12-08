@@ -55,21 +55,25 @@
 }
 
 # Internal: messages for views in which every component is occupied in more than
-# 5% of the saved draws, the initial state excluded. An overfitted mixture
+# 5% of the second half of the saved draws (the first half is treated as burn in,
+# as for the default adaptation period; the start is drawn from the prior, which
+# often fills every component). Nothing is checked with fewer than `min_draws`
+# draws in that half. An overfitted mixture
 # (Rousseau and Mengersen, 2011) needs more components than occupied clusters,
 # so a view that fills all K_max components may have too few. N_k is
 # components x views x draws. Semi-supervised views with no free component
 # (K = C) are skipped. `label` starts each message, e.g. "Chain 2, view".
-.mdirCheckSaturation <- function(N_k, K, n_observed = NULL, label = "View", threshold = 0.05) {
+.mdirCheckSaturation <- function(N_k, K, n_observed = NULL, label = "View", threshold = 0.05,
+                                min_draws = 20) {
   msgs <- character(0)
   if (isTRUE(getOption("mdir.quiet")) || is.null(N_k) || length(dim(N_k)) != 3) {
     return(msgs)
   }
   n_draws <- dim(N_k)[3]
-  if (n_draws < 2) {
+  kept <- seq(floor(n_draws / 2) + 1, n_draws)
+  if (n_draws < 2 || length(kept) < min_draws) {
     return(msgs)
   }
-  kept <- seq(2, n_draws)
   for (v in seq_along(K)) {
     if (!is.null(n_observed) && length(n_observed) >= v && n_observed[v] >= K[v]) {
       next
@@ -78,7 +82,8 @@
     full <- mean(colSums(counts > 0) == K[v])
     if (full > threshold) {
       msgs <- c(msgs, sprintf(
-        paste0("%s %d: all %d components are occupied in %.0f%% of the saved draws. `K_max` may be too ",
+        paste0("%s %d: all %d components are occupied in %.0f%% of the second half of the saved draws. ",
+               "`K_max` may be too ",
                "small for the overfitted-mixture approximation, which needs more components than ",
                "occupied clusters; consider raising it (see `K_max` in ?callMDI)."),
         label, v, K[v], 100 * full))

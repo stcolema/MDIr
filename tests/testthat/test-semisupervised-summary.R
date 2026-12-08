@@ -268,26 +268,26 @@ test_that("a view that fills all its components gives a message", {
   X <- centres[rep(1:4, each = N / 4), ] + matrix(rnorm(N * 2, sd = 0.5), N, 2)
   rownames(X) <- seq_len(N)
   op <- options(mdir.quiet = FALSE); on.exit(options(op))
-  msgs <- capture_messages(callMDI(list(X, X), n_iter = 50, thin = 5, types = c("G", "G"), K_max = 2))
-  expect_match(msgs, "^View 1: all 2 components are occupied in 100% of the saved draws", all = FALSE)
+  msgs <- capture_messages(callMDI(list(X, X), n_iter = 400, thin = 5, types = c("G", "G"), K_max = 2))
+  expect_match(msgs, "^View 1: all 2 components are occupied in 100% of the second half", all = FALSE)
   expect_match(msgs, "^View 2: all 2 components are occupied", all = FALSE)
-  msgs <- capture_messages(runMCMCChains(list(X), 2, n_iter = 50, thin = 5, types = "G", K_max = 2))
+  msgs <- capture_messages(runMCMCChains(list(X), 2, n_iter = 400, thin = 5, types = "G", K_max = 2))
   expect_match(msgs, "^Chain 2, view 1: all 2 components are occupied", all = FALSE)
-  msgs <- capture_messages(callMixtureModel(X, n_iter = 50, thin = 5, type = "G", K_max = 2))
+  msgs <- capture_messages(callMixtureModel(X, n_iter = 400, thin = 5, type = "G", K_max = 2))
   expect_match(msgs, "K_max` may be too small", all = FALSE)
   # 20 components are enough for 4 clusters
-  msgs <- capture_messages(callMDI(list(X), n_iter = 50, thin = 5, types = "G", K_max = 20))
+  msgs <- capture_messages(callMDI(list(X), n_iter = 400, thin = 5, types = "G", K_max = 20))
   expect_false(any(grepl("occupied", msgs)))
   # check_prior = FALSE and mdir.quiet silence it
-  expect_no_message(callMDI(list(X), n_iter = 50, thin = 5, types = "G", K_max = 2, check_prior = FALSE))
+  expect_no_message(callMDI(list(X), n_iter = 400, thin = 5, types = "G", K_max = 2, check_prior = FALSE))
   options(mdir.quiet = TRUE)
-  expect_no_message(callMDI(list(X), n_iter = 50, thin = 5, types = "G", K_max = 2))
+  expect_no_message(callMDI(list(X), n_iter = 400, thin = 5, types = "G", K_max = 2))
 
-  # the check itself: more than 5% of the draws after the first
-  N_k <- array(0, c(3, 2, 21))
+  # the check itself: more than 5% of the second half of the draws
+  N_k <- array(0, c(3, 2, 40))
   N_k[1:2, , ] <- 5
-  N_k[3, 1, 2] <- 1                       # 1 of 20 draws: not more than 5%
-  N_k[3, 2, 2:3] <- 1                     # 2 of 20 draws
+  N_k[3, 1, 21] <- 1                      # 1 of 20 draws: not more than 5%
+  N_k[3, 2, 21:22] <- 1                   # 2 of 20 draws
   options(mdir.quiet = FALSE)
   msgs <- mdir:::.mdirCheckSaturation(N_k, c(3, 3))
   expect_length(msgs, 1)
@@ -297,16 +297,19 @@ test_that("a view that fills all its components gives a message", {
   expect_length(mdir:::.mdirCheckSaturation(N_k, c(3, 3), n_observed = c(3, 0)), 1)
 })
 
-test_that("the saturation check leaves out the initial state", {
-  # 30 draws: the initial state and one other have every component occupied. With the
-  # initial state left out that is 1 of 29 (3.4%), below the 5% threshold.
-  N_k <- array(0, c(3, 1, 30))
+test_that("the saturation check leaves out the first half of the draws and short runs", {
+  # The start is drawn from the prior and often fills every component: the first
+  # half of the saved draws, treated as burn in, is not checked
+  N_k <- array(0, c(3, 1, 60))
   N_k[1, 1, ] <- 10
-  N_k[, 1, c(1, 2)] <- 1
+  N_k[, 1, 1:30] <- 1
   op <- options(mdir.quiet = FALSE); on.exit(options(op))
   expect_length(mdir:::.mdirCheckSaturation(N_k, 3), 0)
-  N_k[, 1, 3] <- 1
+  N_k[, 1, 31:33] <- 1                    # 3 of 30 draws of the second half
   expect_length(mdir:::.mdirCheckSaturation(N_k, 3), 1)
+  # fewer than 20 draws in the second half: nothing is checked
+  N_k <- array(1, c(3, 1, 30))
+  expect_length(mdir:::.mdirCheckSaturation(N_k, 3), 0)
 })
 
 test_that("semi-supervised fits written to file can be processed", {

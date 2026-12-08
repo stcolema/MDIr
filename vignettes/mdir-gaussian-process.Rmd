@@ -122,8 +122,8 @@ hyperparameters (`pooled[v,j]`, the parameters of the populations of amplitudes 
 noises shared by the clusters of view `v`; `?as_draws.mdir_fit`), which are label
 free.
 
-The chains here are short, and the report above still flags the mass parameters
-(`Rhat` about 1.06); run longer chains before reporting anything.
+The chains here are short, and the report above still flags some quantities (the
+worst is named there); run longer chains before reporting anything.
 
 ```{r draws, eval = requireNamespace("posterior", quietly = TRUE)}
 draws <- posterior::as_draws(fit, burn = 10000)

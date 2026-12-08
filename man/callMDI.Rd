@@ -53,7 +53,8 @@ for every view. The default is \eqn{\min(\lfloor N / 2 \rfloor, 50)} per
 view. The model is an overfitted mixture (Rousseau and Mengersen, 2011),
 which needs more components than occupied clusters; after the run a message
 is given if a view has all its components occupied in more than 5\% of the
-saved draws (the initial state excluded), in which case raise ``K_max``
+second half of the saved draws (the first half is treated as burn in; runs
+with fewer than 20 draws in that half are not checked), in which case raise ``K_max``
 (see ``check_prior``). Semi-supervised views with no component beyond their
 observed classes are not checked. The cost per sweep grows linearly with
 ``K_max``.}
@@ -132,7 +133,7 @@ of the smallest spacing between them.}
 the side of the Rousseau and Mengersen (2011) threshold that duplicates rather
 than empties superfluous components (see \code{\link{mdiPrior}}), and, after
 the run, if a view has all its components occupied in more than 5\% of the
-saved draws (see ``K_max``). Set \code{options(mdir.quiet = TRUE)} to silence
+second half of the saved draws (see ``K_max``). Set \code{options(mdir.quiet = TRUE)} to silence
 both globally.}
 
 \item{save_pointwise}{Logical. Record the log-likelihood of every item at every

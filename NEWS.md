@@ -74,8 +74,10 @@
   items are unchanged; larger ones no longer pay `O(N)` components per item and sweep, and their results under the
   default differ from earlier versions (fewer components, so a different model and random stream).
 * After the run, `callMDI()` (with `check_prior = TRUE`), `runMCMCChains()`, `fitMDI()`, `callMixtureModel()` and
-  `readInSavedSamples()` give a message if a view has all its components occupied in more than 5% of the saved draws:
-  the overfitted-mixture argument (Rousseau and Mengersen, 2011) needs more components than occupied clusters.
+  `readInSavedSamples()` give a message if a view has all its components occupied in more than 5% of the second half
+  of the saved draws (the first half is treated as burn in, since the start is drawn from the prior and often fills
+  every component; runs with fewer than 20 draws in that half are not checked): the overfitted-mixture argument
+  (Rousseau and Mengersen, 2011) needs more components than occupied clusters.
   `options(mdir.quiet = TRUE)` silences it.
 
 ## Semi-supervised fits written to file
@@ -214,6 +216,10 @@
   `auto_tune` does to the acceptance rate, `final_proposal_windows`, and the draws and predictive check.
 * `mdir-workflow` now runs the `loo` comparison (it was not evaluated), and has sections on `mdirControl()` and on
   the argument names shared with `batchmix`, including the differences that remain.
+* `mdir-multimodal` reflects the new random stream. The tempered run uses a seed in which no chain is stuck, and the
+  text says how often a chain got stuck in an aligned split in ten seeds (two of ten), that doubling the run length
+  raised this to five of ten, and that the chains cannot tell whether that mode holds posterior mass. The
+  convergence text reports the Rhat and effective sample sizes the run gives, which fall short of the criteria.
 
 ## New: auto-tuning of the Gaussian process proposal windows, and `mdirControl()`
 

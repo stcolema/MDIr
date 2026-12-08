@@ -257,34 +257,34 @@ per_chain <- function(f, burn) {
 round(per_chain(fit_plain, 3000), 2)
 ```
 
-This is not a quirk of the example. In MDI, the coupling makes some modes sticky:
-once a cluster is split into two in *both* of two strongly associated views (or an
-item forms its own small cluster in both), a move that merges the clusters in one
-view alone makes the allocations disagree, which the coupling penalises heavily, so
-the chain stays where it is. A joint redraw of each item's labels across views
+This is not a quirk of the example. In MDI, the coupling makes some modes sticky: once
+a cluster is split into two in *both* of two strongly associated views (or an item
+forms its own small cluster in both), a move that merges the clusters in one view
+alone makes the allocations disagree, which the coupling penalises heavily, so the
+chain stays where it is. A joint redraw of each item's labels across views
 (`joint_allocation`) removes the penalty for moving an item in one view, and it helps
 with the sticky modes in which a small cluster is aligned across views, but we found
-it reduces rather than removes the chains that stay in an aligned split. Such modes have higher likelihood and more
-components, and they are not necessarily where the posterior mass is. When we
-repeated this analysis with other random seeds, plain chains of this length
-disagreed in a sizeable share of the runs. Pooling chains in which one is stuck would
-give the wrong answer, and dropping the stuck chain would be a choice made after seeing
-the results. The options in increasing order of cost are: more iterations;
-`joint_allocation = 3`, which redraws each item's labels in all three views together
-(roughly twice the cost per sweep); `split_merge = 2`, which re-allocates items between two
-components of a view; and
-parallel tempering, `betas = ptLadder(4)`, which lets a chain at a high temperature
-cross barriers that the posterior chain cannot. For a posterior with several
-well-separated modes, `smcMDI()` and `smcReplicates()` give weighted ensembles that do
-not depend on the chains mixing, at the cost of weights that can degenerate. None
-of these is guaranteed to mix; they reduce the chance that chains stay apart, and the
-diagnostics are how you find out whether they did.
+it reduces rather than removes the chains that stay in an aligned split. Such modes
+have higher likelihood and more components, and they are not necessarily where the
+posterior mass is. When we repeated this analysis with other random seeds, plain
+chains of this length disagreed in a sizeable share of the runs. Pooling chains in
+which one is stuck would give the wrong answer, and dropping the stuck chain would be
+a choice made after seeing the results. The options in increasing order of cost are:
+more iterations; `joint_allocation = 3`, which redraws each item's labels in all three
+views together (roughly twice the cost per sweep); `split_merge = 2`, which
+re-allocates items between two components of a view; and parallel tempering, `betas =
+ptLadder(4)`, which lets a chain at a high temperature cross barriers that the
+posterior chain cannot. For a posterior with several well-separated modes, `smcMDI()`
+and `smcReplicates()` give weighted ensembles that do not depend on the chains mixing,
+at the cost of weights that can degenerate. None of these is guaranteed to mix; they
+reduce the chance that chains stay apart, and the diagnostics are how you find out
+whether they did.
 
 We rerun with tempering and split-merge moves, four chains again. This is about ten
 times as costly per iteration.
 
 ```{r fit}
-set.seed(205)
+set.seed(201)
 burn <- 1500
 fit <- fitMDI(X, n_chains = 4, n_iter = 3000, thin = 10, types = types, K_max = K, prior = prior,
               betas = ptLadder(4, 0.1), split_merge = 2, convergence_burn = burn,
@@ -297,9 +297,13 @@ round(per_chain(fit, burn), 2)
 plot(fit, type = "trace", burn = burn)
 ```
 
-Now the four chains sit together. The effective sample sizes of the quantities of
-interest are the thing to read in the table. `as_draws()` puts the chains in the format of the `posterior` package,
-so its whole toolkit (and `bayesplot`, which takes the same objects) applies:
+Here the four chains sit together. That is partly the luck of the seed: we repeated
+this run with ten seeds, and in two of them one chain moved to an aligned split, with
+a higher log-likelihood and more occupied components than the other three, which Rhat
+flagged. The seed above is one of the other eight. The effective sample sizes of the
+quantities of interest are the thing to read in the table. `as_draws()` puts the
+chains in the format of the `posterior` package, so its whole toolkit (and
+`bayesplot`, which takes the same objects) applies:
 
 ```{r draws, eval = have_posterior}
 draws <- posterior::as_draws(fit, burn = burn)
@@ -307,14 +311,22 @@ posterior::summarise_draws(draws)
 ```
 
 For the quantities we interpret (the log-likelihoods, `phi` and the occupied
-components) Rhat is close to one and the bulk effective sample sizes are in the
-hundreds. The concentrations `mass`, which we do not interpret, mix slowest and do
-not meet the criteria, as expected. Hundreds of effective draws are enough for medians
-and intervals, and thin for tail probabilities. For a report you would run longer,
-until the criteria are met for everything you interpret, and say which quantities you
-did not require to meet them and why. The tempered run is not guaranteed to succeed:
-in repeats of this analysis with other seeds it met the criteria for these quantities
-in most runs and not all, so the diagnostics must be read every time.
+components) Rhat is at most about 1.03 and the bulk effective sample sizes lie between
+about 120 and 500: close to the criteria of Vehtari et al. (2021), Rhat below 1.01
+and effective sample sizes above 400, but not within them. The concentrations `mass`,
+which we do not interpret, mix slowest and are further off, as expected. A hundred or
+more effective draws are enough for medians and intervals, and too few for tail
+probabilities. A report needs the criteria met for everything it interprets, and
+should say which quantities it did not require to meet them and why.
+
+Longer runs are the usual remedy, but here the repeats show their cost. When we
+doubled the run length, five of the ten seeds had a chain in the aligned split, not
+two. Either the split holds posterior mass that shorter chains have not yet reached,
+or it is a mode of little mass that chains enter and very rarely leave; these runs
+cannot say which. The summaries below describe the mode in which the four chains
+agree. `smcMDI()`, which does not rely on the chains mixing, is the check on whether
+that mode is the whole posterior. Whatever the settings, read the diagnostics every
+time.
 
 ## Posterior summaries
 
@@ -504,11 +516,12 @@ rbind(cbind(model = "default phi prior", phi_summary(fit, burn)),
       cbind(model = "K = 10", phi_summary(fit_bigK, 1000)))
 ```
 
-(The two sensitivity fits use two shorter chains each.) The association between views 1 and 2 stays large under all three, so that
-conclusion is driven by the data. The `phi` of the unrelated pairs moves with the
-prior, which is the sign that it is prior-dominated, as expected when two views
-carry no shared signal: look at the partition-level summaries (the ARI between
-views, the fusion probabilities), which stay the same.
+(The two sensitivity fits use two shorter chains each.) The association between views
+1 and 2 stays large under all three, so that conclusion is driven by the data. The
+`phi` of the unrelated pairs moves with the prior, which is the sign that it is
+prior-dominated, as expected when two views carry no shared signal: look at the
+partition-level summaries (the ARI between views, the fusion probabilities), which
+stay the same.
 
 ```{r sensitivity-partitions}
 pp_weak <- predictFromMultipleChains(fit_weak, burn = 1000)
@@ -601,8 +614,9 @@ for each observed class, then the column `"new"`, the probability of belonging t
 a class not among the observed ones. The components that hold no observed class
 are exchangeable, and the sampler permutes them, so only their summed probability
 is reported. Items whose most probable column is `"new"` get codes above the
-observed ones, clustered by a point estimate of the partition. Check them in the same way as the clusters: how well calibrated are
-the high-probability predictions on items whose class you hold out?
+observed ones, clustered by a point estimate of the partition. Check them in the
+same way as the clusters: how well calibrated are the high-probability predictions
+on items whose class you hold out?
 
 ## What to report
 
