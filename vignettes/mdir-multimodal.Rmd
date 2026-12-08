@@ -298,9 +298,9 @@ plot(fit, type = "trace", burn = burn)
 ```
 
 Here the four chains sit together. That is partly the luck of the seed: we repeated
-this run with ten seeds, and in two of them one chain moved to an aligned split, with
+this run with 60 seeds, and in 13 of them one chain moved to an aligned split, with
 a higher log-likelihood and more occupied components than the other three, which Rhat
-flagged. The seed above is one of the other eight. The effective sample sizes of the
+flagged. The seed above is one of the other 47. The effective sample sizes of the
 quantities of interest are the thing to read in the table. `as_draws()` puts the
 chains in the format of the `posterior` package, so its whole toolkit (and
 `bayesplot`, which takes the same objects) applies:
@@ -319,11 +319,10 @@ more effective draws are enough for medians and intervals, and too few for tail
 probabilities. A report needs the criteria met for everything it interprets, and
 should say which quantities it did not require to meet them and why.
 
-Longer runs are the usual remedy, but here the repeats show their cost. When we
-doubled the run length, five of the ten seeds had a chain in the aligned split, not
-two. Either the split holds posterior mass that shorter chains have not yet reached,
-or it is a mode of little mass that chains enter and very rarely leave; these runs
-cannot say which. The summaries below describe the mode in which the four chains
+Longer runs are the usual remedy, but they do not remove this: with the run length
+doubled, five of ten seeds had a chain in the aligned split. Either the split holds
+posterior mass that shorter chains have not yet reached, or it is a mode of little
+mass that chains enter and very rarely leave; these runs cannot say which. The summaries below describe the mode in which the four chains
 agree. `smcMDI()`, which does not rely on the chains mixing, is the check on whether
 that mode is the whole posterior. Whatever the settings, read the diagnostics every
 time.
