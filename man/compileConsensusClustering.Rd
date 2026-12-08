@@ -24,17 +24,39 @@ Defaults to the length of ``mcmc_lst`` but can be smaller.}
 
 \item{point_estimate_method}{Point estimate method for allocation
 probabilities in semi-supervised views. One of ``"mean"`` (the default) or
-``"median"``. In semi-supervised views ``pred`` uses the class codes of
-``initial_labels`` (see ``class_map`` in \code{\link{callMDI}}).}
+``"median"``.}
 
 \item{construct_cm}{Logical indicating if the consensus matrix should be
 constructed.}
 
 \item{...}{Arguments passed to ``salso::salso`` for inferring a point
-estimate in unsupervised views.}
+estimate in unsupervised views, and for clustering the items of unobserved
+classes in semi-supervised views.}
 }
 \value{
-A named list similar to the output of ``runMCMCChains``.
+A named list similar to the output of ``runMCMCChains``. In a
+semi-supervised view with \eqn{C} observed classes:
+
+ * ``allocation_probability`` is an \eqn{N \times (C + 1)} matrix, the mean
+ over the \eqn{W} chains of the probability of each observed class (columns
+ named by code, see ``class_map`` in \code{\link{callMDI}}) and of the summed
+ probability of the other components (``"new"``) at iteration ``D``. The
+ other components are exchangeable and need not correspond between chains,
+ so only their sum is identified. There is no ``"new"`` column if
+ \eqn{K = C}. This used to have a column for each of the \eqn{K}
+ components (a breaking change).
+
+ * ``prob`` is the largest entry of each row of ``allocation_probability``.
+
+ * ``pred`` is the code of the most probable observed class. Items whose most
+ probable column is ``"new"`` are clustered by \code{salso::salso} on the
+ sampled allocations of the view, and the clusters get the codes
+ \eqn{m + 1, m + 2, \ldots} in order of first appearance, where \eqn{m} is
+ the largest code observed in any view.
+
+ * ``allocation_probabilities`` holds the sampled probabilities of every
+ component at iteration ``D`` (items x components x chains). The columns of
+ the components that hold no observed class are not identified.
 }
 \description{
 Performs consensus clustering on a list of MCMC chains from

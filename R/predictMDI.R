@@ -20,7 +20,12 @@
 #' the labels would be meaningless. Use \code{coclustering} instead, the
 #' probability that a new item shares a component with each fitted item, which
 #' does not depend on labelling. In an over-fitted semi-supervised view only the
-#' columns of the observed classes are identified.
+#' components of the observed classes are identified: the others are
+#' exchangeable and the sampler permutes them, within and between chains. Their
+#' probabilities are therefore summed, in each draw, into a single column
+#' ``"new"``, the probability that the new item belongs to a class not among
+#' the observed ones. A new item cannot be clustered with other items from this
+#' alone; use \code{coclustering} for that.
 #' @param object Output of \code{\link{callMDI}}, \code{\link{runMCMCChains}} or
 #' \code{\link{fitMDI}}, fitted with \code{save_parameters = TRUE}, before
 #' \code{\link{processMCMCChain}}.
@@ -38,11 +43,14 @@
 #' fitted items. Costs memory (new items x fitted items, per view).
 #' @return A list with
 #' \describe{
-#'   \item{\code{class_probability}}{a list with, for each semi-supervised view, a
-#'   matrix of the probability of each component (columns) for each new item
-#'   (rows); \code{NULL} for other views. The columns are named by class code,
-#'   the codes of \code{initial_labels} (see \code{class_map} in
-#'   \code{\link{callMDI}}).}
+#'   \item{\code{class_probability}}{a list with, for each semi-supervised view
+#'   with \eqn{C} observed classes, a matrix with a row for each new item: the
+#'   probability of each observed class (columns named by code, the codes of
+#'   \code{initial_labels}; see \code{class_map} in \code{\link{callMDI}}), then
+#'   the summed probability of the other components (\code{"new"}; absent if
+#'   \eqn{K = C}). \code{NULL} for other views. This used to have a column for
+#'   each of the \eqn{K} components (a breaking change). Fits that do not record
+#'   \code{n_observed_classes} (older versions) keep the \eqn{K} columns.}
 #'   \item{\code{coclustering}}{(if requested) a list with, for each view, the
 #'   matrix of the probability that each new item (rows) is in the same component
 #'   as each fitted item (columns).}
@@ -175,7 +183,15 @@ predictMDI <- function(object,
   class_probability <- lapply(seq_len(V), function(v) {
     if (!isTRUE(semisupervised[v])) return(NULL)
     pr <- t(raw$class_probability[[v]][seq_len(K[v]), , drop = FALSE])
-    dimnames(pr) <- list(new_ids, .mdirClassCodes(first, v))
+    # The mean over draws of the summed extra components is the mean of the
+    # per-draw sums, which do not depend on how the extras are labelled
+    info <- .mdirClassInfo(first, v)
+    if (info$identified) {
+      pr <- .mdirCollapseExtras(pr, info)
+      dimnames(pr) <- list(new_ids, .mdirClassColumns(info))
+    } else {
+      dimnames(pr) <- list(new_ids, info$codes)
+    }
     pr
   })
 

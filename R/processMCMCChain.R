@@ -12,17 +12,46 @@
 #' unsupervised views. Defaults to FALSE. If TRUE the PSM is constructed and
 #' this is used to infer the point estimate rather than the sampled partitions.
 #' @returns A named list similar to the output of
-#' ``batchSemiSupervisedMixtureModel`` with some additional entries:
-#'  * ``allocation_probability``: $(N x K)$ matrix. The point estimate of
-#'  the allocation probabilities for each data point to each class. In
-#'  semi-supervised views the columns are named by class code (see
-#'  ``class_map`` in \code{\link{callMDI}}).
+#' ``batchSemiSupervisedMixtureModel`` with some additional entries, given per
+#' view. For a semi-supervised view with \eqn{C} observed classes and
+#' \eqn{K} components:
+#'  * ``allocation_probability``: \eqn{N \times (C + 1)} matrix. A column
+#'  for each observed class, named by its code (see ``class_map`` in
+#'  \code{\link{callMDI}}), holding the point estimate (mean or median over
+#'  draws) of the Rao-Blackwellised probability of that class; then the
+#'  column ``"new"``, the point estimate of the summed probability of the other
+#'  \eqn{K - C} components, i.e. of belonging to a class not among the
+#'  observed ones. If \eqn{K = C} there is no ``"new"`` column. This used to
+#'  be an \eqn{N \times K} matrix (a breaking change): the components that
+#'  hold no observed class are exchangeable and the sampler's label-swap move
+#'  permutes them, so the mean of any one of their columns mixes different
+#'  clusters, whereas their sum in each draw does not depend on their labels.
 #'
-#'  * ``prob``: $N$ vector. The point estimate of the probability of being
-#'  allocated to the class with the highest probability.
+#'  * ``prob``: \eqn{N} vector, the largest entry of each row of
+#'  ``allocation_probability``.
 #'
-#'  * ``pred``: $N$ vector. The predicted class for each sample. In
-#'  semi-supervised views this uses the class codes of ``initial_labels``.
+#'  * ``pred``: \eqn{N} vector, the predicted class of each item. If the
+#'  largest entry of its row is an observed class, ``pred`` is that class's
+#'  code. Otherwise the item belongs to an unobserved class: these items are
+#'  split into clusters by a label-invariant point estimate of the partition,
+#'  \code{salso::salso} on the sampled allocations of the view, restricted to
+#'  them, and the clusters are coded \eqn{m + 1, m + 2, \ldots} in order of
+#'  first appearance, where \eqn{m} is the largest code observed in any view.
+#'  This calls \code{salso::salso} once for each semi-supervised view with
+#'  such items, which costs about as much as the point estimate of an
+#'  unsupervised view.
+#'
+#'  * ``allocation_probabilities``: the sampled probabilities of every
+#'  component after the burn in (\eqn{N \times K \times} draws), kept as
+#'  recorded. Their columns beyond the first \eqn{C} are not identified.
+#'
+#' For an unsupervised view ``pred`` is \code{salso::salso} on the sampled
+#' allocations, and ``allocation_probability`` and ``prob`` are \code{NULL}.
+#'
+#' Fits that do not record ``n_observed_classes`` (made by older versions) are
+#' summarised as before, over all \eqn{K} components with the codes of
+#' ``class_map`` (or \eqn{1, \ldots, K}), with a message that the columns of
+#' the extra components are not identified.
 #'
 #' A single retained draw is allowed; the point estimate of an unsupervised view
 #' is then that draw, relabelled 1, 2, ....
@@ -54,6 +83,16 @@
 processMCMCChain <- function(mcmc_output, burn,
                              point_estimate_method = "mean",
                              construct_psm = FALSE) {
+  .mdirProcessChain(mcmc_output, burn, point_estimate_method, construct_psm)
+}
+
+# Internal: processMCMCChain(). With `cluster_new = FALSE` the items of a
+# semi-supervised view predicted to belong to an unobserved class are left NA in
+# `pred` (predictFromMultipleChains() clusters them on the pooled draws).
+.mdirProcessChain <- function(mcmc_output, burn,
+                              point_estimate_method = "mean",
+                              construct_psm = FALSE,
+                              cluster_new = TRUE) {
 
   # Dimensions of the dataset
   N <- mcmc_output$N
@@ -153,14 +192,23 @@ processMCMCChain <- function(mcmc_output, burn,
   for (v in view_inds) {
     if (is_semisupervised[v]) {
 
-      # Drop the allocation probabilities from the warm up period
+      # Drop the allocation probabilities from the warm up period. The raw
+      # draws keep all K columns; those of the extra components (holding no
+      # observed class) are not identified.
       new_output$allocation_probabilities[[v]] <- mcmc_output$allocation_probabilities[[v]][, , -dropped_indices, drop = F]
 
-      # The estimate of the allocation probability matrix, the probability of the
-      # most probable class and the predicted class
+      # The estimate of the allocation probability matrix (observed classes and
+      # the summed extra components), the probability of the most probable
+      # column and the predicted class
+      .info <- .mdirClassInfo(new_output, v)
+      if (!.info$identified) {
+        .mdirUnidentifiedMessage(v)
+      }
       .summary <- .mdirSemiSupervisedSummary(
         calcAllocProb(new_output, v, method = point_estimate_method),
-        .mdirClassCodes(new_output, v)
+        .info,
+        .mdirViewSlice(new_output$allocations, v),
+        cluster_new = cluster_new
       )
       new_output$allocation_probability[[v]] <- .summary$allocation_probability
 
@@ -206,7 +254,9 @@ processMCMCChain <- function(mcmc_output, burn,
 # Internal: chains pooled together must share their class codes.
 .mdirCheckClassMaps <- function(chains) {
   maps <- lapply(chains, function(x) x$class_map)
-  if (!all(vapply(maps, identical, logical(1), maps[[1]]))) {
+  n_obs <- lapply(chains, function(x) x$n_observed_classes)
+  if (!all(vapply(maps, identical, logical(1), maps[[1]])) ||
+      !all(vapply(n_obs, function(n) identical(as.integer(n), as.integer(n_obs[[1]])), logical(1)))) {
     stop(
       "The chains record different class codes (class_map): they were fitted ",
       "with different observed classes and cannot be pooled."
@@ -224,16 +274,109 @@ processMCMCChain <- function(mcmc_output, burn,
   if (is.null(codes)) {
     codes <- seq_len(K_v)
   }
-  codes
+  as.integer(codes)
 }
 
-# Internal: name the columns of an items x components matrix of allocation
-# probabilities by class code and find the most probable class of each item.
-.mdirSemiSupervisedSummary <- function(alloc_prob, codes) {
-  colnames(alloc_prob) <- codes
+# Internal: what is known about the classes of semi-supervised view v.
+#   identified: whether the number of observed classes C is known. Components
+#     1, ..., C hold the observed classes and are anchored; components
+#     C + 1, ..., K ("extra") hold no observed class and are exchangeable, so
+#     only their total probability is identified.
+#   codes: the codes of the C observed classes (all K codes if not identified).
+#   has_new: K > C, i.e. a "new" column (the summed extra components).
+#   m: the largest code observed in any view; unobserved clusters are coded
+#     m + 1, m + 2, ....
+# Fits made before `n_observed_classes` was recorded are identified only when
+# the view is not overfitted (K = C).
+.mdirClassInfo <- function(fit, v) {
+  K_v <- as.integer(fit$K[v])
+  codes <- .mdirClassCodes(fit, v)
+  C <- NULL
+  if (length(fit$n_observed_classes) >= v) {
+    C <- as.integer(fit$n_observed_classes[v])
+  } else if (length(fit$Overfitted) >= v && isFALSE(fit$Overfitted[v])) {
+    C <- K_v
+  }
+  if (is.null(C)) {
+    return(list(identified = FALSE, K = K_v, codes = codes, has_new = FALSE))
+  }
+  has_new <- K_v > C
+  list(
+    identified = TRUE, K = K_v, C = C, codes = codes[seq_len(C)], has_new = has_new,
+    m = if (has_new) codes[C + 1] - 1L else NA_integer_
+  )
+}
+
+# Internal: the column names of the summarised allocation probabilities.
+.mdirClassColumns <- function(info) {
+  if (info$has_new) c(info$codes, "new") else as.character(info$codes)
+}
+
+# Internal: collapse an items x K (x draws) array of per-component probabilities
+# to items x (C + 1) (x draws): the C observed classes, then the sum over the
+# extra components, which is invariant to permutations of them. Unchanged when
+# the view has no extra component or C is not known.
+.mdirCollapseExtras <- function(x, info) {
+  if (!info$identified || !info$has_new) {
+    return(x)
+  }
+  C <- info$C
+  observed <- seq_len(C)
+  extra <- seq(C + 1, dim(x)[2])
+  if (length(dim(x)) == 3) {
+    out <- array(0, c(dim(x)[1], C + 1, dim(x)[3]))
+    out[, observed, ] <- x[, observed, , drop = FALSE]
+    out[, C + 1, ] <- rowSums(aperm(x[, extra, , drop = FALSE], c(1, 3, 2)), dims = 2)
+  } else {
+    out <- cbind(x[, observed, drop = FALSE], rowSums(x[, extra, drop = FALSE]))
+  }
+  out
+}
+
+# Internal: tell the user that an old fit is summarised over all K columns.
+.mdirUnidentifiedMessage <- function(v) {
+  if (!isTRUE(getOption("mdir.quiet"))) {
+    message(
+      "View ", v, ": the fit does not record the number of observed classes ",
+      "(`n_observed_classes`), so all K columns of the allocation probabilities are ",
+      "summarised as before. The columns of components that hold no observed class are not ",
+      "identified (the sampler permutes them). Refit, or set `n_observed_classes` in the fit."
+    )
+  }
+}
+
+# Internal: the point estimates of semi-supervised view v from its items x
+# columns matrix of summarised allocation probabilities (see
+# .mdirCollapseExtras). `prob` is the row maximum. An item whose most probable
+# column is an observed class is predicted as that class's code. The others
+# belong to a class not among the observed ones: they are split into clusters by
+# a label-invariant point estimate of the partition, salso::salso() on the
+# draws x items matrix `allocations` of the view, restricted to them, and the
+# clusters are coded m + 1, m + 2, ... in order of first appearance. With
+# `cluster_new = FALSE` they are left NA (used when the chains are pooled
+# later). Old fits (C not known) take the argmax over all K columns, as before.
+.mdirSemiSupervisedSummary <- function(alloc_prob, info, allocations = NULL, cluster_new = TRUE, ...) {
+  if (!info$identified) {
+    colnames(alloc_prob) <- info$codes
+    return(list(
+      allocation_probability = alloc_prob,
+      prob = apply(alloc_prob, 1, max),
+      pred = info$codes[apply(alloc_prob, 1, which.max)]
+    ))
+  }
+  colnames(alloc_prob) <- .mdirClassColumns(info)
+  best <- apply(alloc_prob, 1, which.max)
+  pred <- rep(NA_integer_, nrow(alloc_prob))
+  observed <- best <= info$C
+  pred[observed] <- info$codes[best[observed]]
+  if (any(!observed) && cluster_new) {
+    partition <- as.integer(suppressWarnings(salso::salso(allocations, ...)))
+    blocks <- partition[!observed]
+    pred[!observed] <- info$m + match(blocks, unique(blocks))
+  }
   list(
     allocation_probability = alloc_prob,
     prob = apply(alloc_prob, 1, max),
-    pred = codes[apply(alloc_prob, 1, which.max)]
+    pred = pred
   )
 }

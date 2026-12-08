@@ -5,6 +5,18 @@
 #' model run, saved sample location, etc.
 #' @return A named list containing the sampled partitions, component weights,
 #' phi and mass parameters and some details on the model call.
+#'
+#' For a semi-supervised view, ``allocation_probabilities`` holds, for each item
+#' and saved draw, the probability of each of the \eqn{C} observed classes and
+#' the summed probability of the other components (``"new"``): items x
+#' \eqn{(C + 1)} x draws, the input \code{\link{processMCMCChain}} needs. These
+#' are read from the files ``MDIAllocProbSample<s>.bin`` if the run wrote them
+#' (Rao-Blackwellised probabilities). Otherwise they are the empirical
+#' frequencies of the saved allocations (0 or 1 per draw), collapsed in the same
+#' way, and a message says so: their mean is a Monte Carlo estimate of the
+#' allocation probabilities with a higher variance than the Rao-Blackwellised
+#' one. ``N_k`` is computed from the allocations, and a message is given if a
+#' view fills all its components (see ``K_max`` in \code{\link{callMDI}}).
 #' @examples
 #'
 #' N <- 100
@@ -56,5 +68,90 @@ readInSavedSamples <- function(run_details) {
   mcmc_output$complete_likelihood <- .output[, weight_start + V + n_phi + 1]
   mcmc_output$observed_likelihood <- .output[, weight_start + V + n_phi + 2]
 
+  # Occupancy counts, components x views x draws as from callMDI()
+  mcmc_output$N_k <- .mdirCountsFromAllocations(mcmc_output$allocations, K)
+  for (m in .mdirCheckSaturation(mcmc_output$N_k, K, mcmc_output$n_observed_classes)) message(m)
+
+  # The class probabilities of the semi-supervised views
+  semisupervised <- mcmc_output$Semisupervised
+  if (is.null(semisupervised)) {
+    semisupervised <- rep(FALSE, V)
+  }
+  semi <- which(semisupervised)
+  mcmc_output$allocation_probabilities <- vector("list", V)
+  mcmc_output$allocation_probabilities_collapsed <- rep(FALSE, V)
+  if (length(semi) > 0) {
+    infos <- lapply(semi, function(v) .mdirClassInfo(mcmc_output, v))
+    widths <- vapply(infos, function(info) {
+      if (info$identified) length(.mdirClassColumns(info)) else info$K
+    }, numeric(1))
+    saved <- .mdirReadSavedClassProbs(dir_path, n_samples, N, widths)
+    if (is.null(saved) && !isTRUE(getOption("mdir.quiet"))) {
+      message(
+        "No allocation probabilities were saved with these samples, so the class probabilities of the ",
+        "semi-supervised views are the frequencies of the saved allocations. This is a Monte Carlo ",
+        "estimate with a higher variance than the Rao-Blackwellised one that callMDI() records."
+      )
+    }
+    for (j in seq_along(semi)) {
+      v <- semi[j]
+      info <- infos[[j]]
+      if (!is.null(saved)) {
+        mcmc_output$allocation_probabilities[[v]] <- saved[[j]]
+      } else {
+        # The allocations as 0/1 probabilities, items x K x draws, then collapsed
+        alloc <- .mdirViewSlice(mcmc_output$allocations, v)
+        one_hot <- array(0, c(N, info$K, n_samples))
+        one_hot[cbind(
+          rep(seq_len(N), n_samples),
+          as.vector(t(alloc)) + 1,
+          rep(seq_len(n_samples), each = N)
+        )] <- 1
+        mcmc_output$allocation_probabilities[[v]] <- .mdirCollapseExtras(one_hot, info)
+      }
+      mcmc_output$allocation_probabilities_collapsed[v] <- info$identified
+    }
+  }
+
   mcmc_output
+}
+
+# Internal: the per-draw class probabilities of the semi-supervised views as
+# written by the sampler, or NULL if there are none. Saved sample s (0-based)
+# has the file `MDIAllocProbSample<s>.bin`, a column vector of doubles in
+# Armadillo's binary format (the header line "ARMA_MAT_BIN_FN008", a line
+# "<rows> <cols>", then the values). It holds, for each semi-supervised view in
+# order, the items x widths[j] matrix in column-major order: the probabilities
+# of the C observed classes, then that of the other components summed (C + 1
+# columns; C when K = C).
+.mdirReadSavedClassProbs <- function(dir_path, n_samples, N, widths) {
+  files <- file.path(dir_path, paste0("MDIAllocProbSample", seq_len(n_samples) - 1, ".bin"))
+  if (!all(file.exists(files))) {
+    return(NULL)
+  }
+  out <- lapply(widths, function(w) array(0, c(N, w, n_samples)))
+  offsets <- c(0, cumsum(N * widths))
+  for (s in seq_len(n_samples)) {
+    x <- .mdirReadArmaVector(files[s])
+    if (length(x) != sum(N * widths)) {
+      stop("'", files[s], "' holds ", length(x), " values; expected ", sum(N * widths), ".", call. = FALSE)
+    }
+    for (j in seq_along(widths)) {
+      out[[j]][, , s] <- x[offsets[j] + seq_len(N * widths[j])]
+    }
+  }
+  out
+}
+
+# Internal: the values, in column-major order, of a matrix of doubles saved in
+# Armadillo's binary format.
+.mdirReadArmaVector <- function(path) {
+  con <- file(path, "rb")
+  on.exit(close(con))
+  header <- readLines(con, n = 2, warn = FALSE)
+  if (length(header) < 2 || header[1] != "ARMA_MAT_BIN_FN008") {
+    stop("'", path, "' is not a matrix of doubles in Armadillo's binary format.", call. = FALSE)
+  }
+  dims <- as.numeric(strsplit(trimws(header[2]), " +")[[1]])
+  readBin(con, "double", n = prod(dims), size = 8)
 }

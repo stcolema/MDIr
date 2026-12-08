@@ -38,8 +38,9 @@ with diagonal covariance matrix) 'MVN' (multivariate normal), 'TAGM'
 (t-adjust Gaussian mixture), 'GP' (MVN with Gaussian process prior on the
 mean), 'TAGPM' (TAGM with GP prior on the mean), 'C' (categorical).}
 
-\item{K_max}{Vector indicating the number of components to include (the upper
-bound on the number of clusters in each dataset).}
+\item{K_max}{The number of components in each view: a positive integer for
+each view, or a single one used for every view. The default is
+\eqn{\min(\lfloor N / 2 \rfloor, 50)} per view. See \code{\link{callMDI}}.}
 
 \item{initial_labels}{Initial clustering. $N x V$ matrix.
 In a semi-supervised view the values of the fixed items are class codes;

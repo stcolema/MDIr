@@ -14,14 +14,19 @@
 #' ``runMCMCChains`` (any convergence diagnostics attached to it are kept), each
 #' similar to the output of ``callMDI`` with some additional entries:
 #'
-#'  * ``allocation_probability``: $(N x K)$ matrix. The point estimate of
-#'  the allocation probabilities for each data point to each class.
+#'  * ``allocation_probability``: for each semi-supervised view with \eqn{C}
+#'  observed classes, an \eqn{N \times (C + 1)} matrix: the point estimate of
+#'  the probability of each observed class, then of the summed probability of
+#'  the other components (``"new"``). See \code{\link{processMCMCChain}}.
 #'
-#'  * ``prob``: $N$ vector. The point estimate of the probability of being
-#'  allocated to the class with the highest probability.
+#'  * ``prob``: $N$ vector. The largest entry of each row of
+#'  ``allocation_probability``.
 #'
 #'  * ``pred``: $N$ vector. The predicted class for each sample; in
-#'  semi-supervised views this uses the class codes of ``initial_labels``.
+#'  semi-supervised views the code of the most probable observed class, or a
+#'  code above every observed code for items of unobserved classes (see
+#'  \code{\link{processMCMCChain}}). Each chain is summarised on its own; use
+#'  \code{\link{predictFromMultipleChains}} to pool them.
 #'
 #' @export
 processMCMCChains <- function(mcmc_lst, burn,

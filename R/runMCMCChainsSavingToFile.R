@@ -10,8 +10,9 @@
 #' @param types Character vector indicating density type to use. 'MVN'
 #' (multivariate normal), 'TAGM' (t-adjust Gaussian mixture) or 'C' (categorical).
 #' @param dir_path A string for the directory to save samples to.
-#' @param K_max Vector indicating the number of components to include (the upper
-#' bound on the number of clusters in each dataset).
+#' @param K_max The number of components in each view: a positive integer for
+#' each view, or a single one used for every view. The default is
+#' \eqn{\min(\lfloor N / 2 \rfloor, 50)} per view. See \code{\link{callMDI}}.
 #' @param control A \code{\link{mdirControl}} object: the proposal windows of the
 #' Gaussian process hyperparameters and whether and for how long they are adapted
 #' during burn in.
@@ -52,6 +53,9 @@ runMCMCChainsSavingToFile <- function(X,
   proposal_windows <- control$proposal_windows
   auto_tune <- control$auto_tune
   n_burn <- .mdirResolveAutoTune(auto_tune, control$n_burn, n_iter)
+  if (is.list(X) && length(X) > 0 && !is.null(nrow(X[[1]]))) {
+    K_max <- .mdirResolveKMax(K_max, nrow(X[[1]]), length(X))
+  }
   model_call <- vector("list", n_chains)
   
   chain_dirs <- paste0(dir_path, "/Chain_", seq(1, n_chains))

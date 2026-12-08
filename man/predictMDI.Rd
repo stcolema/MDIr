@@ -31,11 +31,14 @@ fitted items. Costs memory (new items x fitted items, per view).}
 \value{
 A list with
 \describe{
-  \item{\code{class_probability}}{a list with, for each semi-supervised view, a
-  matrix of the probability of each component (columns) for each new item
-  (rows); \code{NULL} for other views. The columns are named by class code,
-  the codes of \code{initial_labels} (see \code{class_map} in
-  \code{\link{callMDI}}).}
+  \item{\code{class_probability}}{a list with, for each semi-supervised view
+  with \eqn{C} observed classes, a matrix with a row for each new item: the
+  probability of each observed class (columns named by code, the codes of
+  \code{initial_labels}; see \code{class_map} in \code{\link{callMDI}}), then
+  the summed probability of the other components (\code{"new"}; absent if
+  \eqn{K = C}). \code{NULL} for other views. This used to have a column for
+  each of the \eqn{K} components (a breaking change). Fits that do not record
+  \code{n_observed_classes} (older versions) keep the \eqn{K} columns.}
   \item{\code{coclustering}}{(if requested) a list with, for each view, the
   matrix of the probability that each new item (rows) is in the same component
   as each fitted item (columns).}
@@ -67,7 +70,12 @@ therefore returned for semi-supervised views only; for other views it is
 the labels would be meaningless. Use \code{coclustering} instead, the
 probability that a new item shares a component with each fitted item, which
 does not depend on labelling. In an over-fitted semi-supervised view only the
-columns of the observed classes are identified.
+components of the observed classes are identified: the others are
+exchangeable and the sampler permutes them, within and between chains. Their
+probabilities are therefore summed, in each draw, into a single column
+``"new"``, the probability that the new item belongs to a class not among
+the observed ones. A new item cannot be clustered with other items from this
+alone; use \code{coclustering} for that.
 }
 \examples{
 set.seed(2)

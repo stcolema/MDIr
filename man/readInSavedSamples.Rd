@@ -13,6 +13,18 @@ model run, saved sample location, etc.}
 \value{
 A named list containing the sampled partitions, component weights,
 phi and mass parameters and some details on the model call.
+
+For a semi-supervised view, ``allocation_probabilities`` holds, for each item
+and saved draw, the probability of each of the \eqn{C} observed classes and
+the summed probability of the other components (``"new"``): items x
+\eqn{(C + 1)} x draws, the input \code{\link{processMCMCChain}} needs. These
+are read from the files ``MDIAllocProbSample<s>.bin`` if the run wrote them
+(Rao-Blackwellised probabilities). Otherwise they are the empirical
+frequencies of the saved allocations (0 or 1 per draw), collapsed in the same
+way, and a message says so: their mean is a Monte Carlo estimate of the
+allocation probabilities with a higher variance than the Rao-Blackwellised
+one. ``N_k`` is computed from the allocations, and a message is given if a
+view fills all its components (see ``K_max`` in \code{\link{callMDI}}).
 }
 \description{
 Reads in the saved output of `callMDIWritingToFile` and compiles
