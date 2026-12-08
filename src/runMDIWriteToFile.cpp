@@ -8,6 +8,13 @@ using namespace arma ;
 // Each saved sample is one binary file holding a vector with layout
 //   [ labels (N * L, view by view) | weights (sum(K), view by view) | 
 //     mass (L) | phis (L (L - 1) / 2) | complete likelihood | observed likelihood ]
+// If a view is semi-supervised, sample s also has the file MDIAllocProbSample<s>.bin:
+// for each semi-supervised view in order, the N x W allocation probabilities in
+// column-major order, where the first C columns are the C observed classes (which the
+// recoding places at components 0, ..., C - 1) and, if K > C, the last is the summed
+// probability of the other components (W = C + 1; W = C if K = C). The other
+// components are exchangeable, so only their sum is identified (see
+// readInSavedSamples()).
 void runMDIWriteToFile(
     arma::uword R,
     arma::uword thin,
@@ -41,6 +48,20 @@ void runMDIWriteToFile(
     }
   }
   
+  // The number of observed classes of each semi-supervised view (0 if unsupervised)
+  uvec n_observed(L, fill::zeros);
+  uword prob_len = 0;
+  for(uword l = 0; l < L; l++) {
+    const uvec fixed_items = find(fixed.col(l) == 1);
+    if(fixed_items.n_elem > 0) {
+      const uvec observed = labels.col(l);
+      n_observed(l) = unique(observed.elem(fixed_items)).eval().n_elem;
+      prob_len += N * (n_observed(l) + (K(l) > n_observed(l) ? 1 : 0));
+    }
+  }
+  const std::string prob_filename = save_dir + "/MDIAllocProbSample";
+  vec prob_vec(prob_len);
+
   vec save_vec(N * L + K_sum + L + LC2 + 2);
   const uword weight_offset = N * L, mass_offset = weight_offset + K_sum, 
     phi_offset = mass_offset + L, likelihood_offset = phi_offset + LC2;
@@ -62,6 +83,29 @@ void runMDIWriteToFile(
     const std::string filename = gen_filename + std::to_string(s) + ".bin";
     if(!save_vec.save(filename)) {
       Rcpp::stop("Could not write MCMC sample to '%s'.", filename);
+    }
+
+    if(prob_len > 0) {
+      uword start = 0;
+      for(uword l = 0; l < L; l++) {
+        const uword C = n_observed(l);
+        if(C == 0) {
+          continue;
+        }
+        const mat& alloc = my_mdi.mixtures[l]->alloc;
+        for(uword c = 0; c < C; c++) {
+          prob_vec.subvec(start, start + N - 1) = alloc.col(c);
+          start += N;
+        }
+        if(K(l) > C) {
+          prob_vec.subvec(start, start + N - 1) = sum(alloc.cols(C, K(l) - 1), 1);
+          start += N;
+        }
+      }
+      const std::string prob_file = prob_filename + std::to_string(s) + ".bin";
+      if(!prob_vec.save(prob_file)) {
+        Rcpp::stop("Could not write allocation probabilities to '%s'.", prob_file);
+      }
     }
   };
   

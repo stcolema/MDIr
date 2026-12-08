@@ -18,8 +18,9 @@ For a semi-supervised view, ``allocation_probabilities`` holds, for each item
 and saved draw, the probability of each of the \eqn{C} observed classes and
 the summed probability of the other components (``"new"``): items x
 \eqn{(C + 1)} x draws, the input \code{\link{processMCMCChain}} needs. These
-are read from the files ``MDIAllocProbSample<s>.bin`` if the run wrote them
-(Rao-Blackwellised probabilities). Otherwise they are the empirical
+are read from the files ``MDIAllocProbSample<s>.bin``, which
+\code{\link{callMDIWritingToFile}} writes (Rao-Blackwellised probabilities).
+For runs written by earlier versions they are the empirical
 frequencies of the saved allocations (0 or 1 per draw), collapsed in the same
 way, and a message says so: their mean is a Monte Carlo estimate of the
 allocation probabilities with a higher variance than the Rao-Blackwellised

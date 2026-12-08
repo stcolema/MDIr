@@ -76,10 +76,10 @@
 ## Semi-supervised fits written to file
 
 * `readInSavedSamples()` now gives semi-supervised views the per-draw class probabilities `processMCMCChain()` needs
-  (observed classes plus `"new"`). The sampler does not yet write them, so they are the frequencies of the saved
-  allocations, with a message that this is a Monte Carlo estimate with a higher variance than the Rao-Blackwellised
-  one. Files `MDIAllocProbSample<s>.bin` holding the Rao-Blackwellised probabilities are read if present.
-  `readInSavedSamples()` also computes `N_k`.
+  (observed classes plus `"new"`). `callMDIWritingToFile()` now writes them, Rao-Blackwellised and collapsed, to
+  `MDIAllocProbSample<s>.bin` beside each sample (equal to what `callMDI()` records for the same seed). For runs
+  written before this change they are the frequencies of the saved allocations, with a message that this is a Monte
+  Carlo estimate with a higher variance than the Rao-Blackwellised one. `readInSavedSamples()` also computes `N_k`.
 
 ## Unobserved items: `NA` instead of placeholder codes
 

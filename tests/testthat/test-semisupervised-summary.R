@@ -310,7 +310,27 @@ test_that("semi-supervised fits written to file can be processed", {
   dropped <- 1:51                         # the initial state and burn = 500
   expect_identical(det$n_observed_classes, c(2L, 0L))
 
+  # The sampler writes the Rao-Blackwellised probabilities, collapsed, and they equal
+  # those callMDI() records for the same seed
+  prob_files <- file.path(dir, paste0("MDIAllocProbSample", seq_len(S) - 1, ".bin"))
+  expect_true(all(file.exists(prob_files)))
+  out_rb <- readInSavedSamples(det)
+  set.seed(12)
+  d_again <- ss_real_data(1)
+  fit <- callMDI(X, n_iter = 1000, thin = 10, types = c("G", "G"), K_max = c(5, 5),
+                 initial_labels = labels, fixed = fixed)
+  expect_identical(unname(out_rb$allocations), unname(fit$allocations))
+  ap <- fit$allocation_probabilities[[1]]
+  collapsed <- array(0, c(nrow(d$X), 3, S))
+  collapsed[, 1:2, ] <- ap[, 1:2, ]
+  collapsed[, 3, ] <- apply(ap[, 3:5, , drop = FALSE], c(1, 3), sum)
+  expect_equal(out_rb$allocation_probabilities[[1]], collapsed, tolerance = 1e-12)
+  pr_rb <- processMCMCChain(out_rb, burn = 500)
+  expect_equal(pr_rb$allocation_probability[[1]], processMCMCChain(fit, burn = 500)$allocation_probability[[1]],
+               tolerance = 1e-12)
+
   # Fallback: no probabilities saved, so the frequencies of the allocations
+  unlink(prob_files)
   op <- options(mdir.quiet = FALSE); on.exit(options(op))
   expect_message(out <- readInSavedSamples(det), "Monte Carlo estimate")
   options(mdir.quiet = TRUE)
