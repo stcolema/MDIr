@@ -5,10 +5,14 @@
 #' @description Constructs a similarity matrix of the pairwise coclustering 
 #' rate.
 #' @param allocations Matrix of sampled partitions. Columns correspond to 
-#' items/samples being clustered, each row is a sampled partition. 
-#' @return A symmetric N x N matrix (for N rows in allocations) describing 
-#' the fraction of iterations for which each pairwise combination of points are
-#' assigned the same label.
+#' items/samples being clustered, each row is a sampled partition.
+#' @param weights Optional non-negative weights of the rows (the sampled
+#' partitions), with a positive sum. With weights \eqn{W_s} entry \eqn{(i, j)}
+#' is \eqn{\sum_s W_s 1[z_{si} = z_{sj}] / \sum_s W_s}; without them every row
+#' has the same weight.
+#' @return A symmetric N x N matrix (for N columns in allocations) describing
+#' the (weighted) fraction of iterations for which each pairwise combination of
+#' points are assigned the same label.
 #' @examples
 #' 
 #' N <- 100
@@ -31,8 +35,8 @@
 #' mcmc_out <- callMDI(data_modelled, n_iter, thin, types, K_max = K_max)
 #' createSimilarityMat(mcmc_out$allocations[, , 1])
 #' @export
-createSimilarityMat <- function(allocations) {
-    .Call(`_mdir_createSimilarityMat`, allocations)
+createSimilarityMat <- function(allocations, weights = NULL) {
+    .Call(`_mdir_createSimilarityMat`, allocations, weights)
 }
 
 #' title The Gamma Distribution
@@ -415,6 +419,63 @@ phiSliceChainCpp <- function(w, K, phi, l, m, N, N_lm, shape, rate, n_draws) {
 #' @keywords internal
 phiConditionalLogDensityCpp <- function(phi, w, K, phi_matrix, l, m, N, N_lm, shape, rate) {
     .Call(`_mdir_phiConditionalLogDensityCpp`, phi, w, K, phi_matrix, l, m, N, N_lm, shape, rate)
+}
+
+#' @title Test hook: Gamma draws
+#' @description n draws of the C++ Gamma(shape, rate) generator used by the
+#' samplers (R's generator, floored at the smallest positive normal double).
+#' @param n Number of draws.
+#' @param shape,rate Shape and rate.
+#' @return The draws.
+#' @keywords internal
+rGammaCpp <- function(n, shape, rate) {
+    .Call(`_mdir_rGammaCpp`, n, shape, rate)
+}
+
+#' @title Test hook: Beta draws
+#' @description n draws of the C++ Beta(a, b) generator (a ratio of Gamma draws).
+#' @param n Number of draws.
+#' @param a,b Shapes.
+#' @return The draws.
+#' @keywords internal
+rBetaCpp <- function(n, a, b) {
+    .Call(`_mdir_rBetaCpp`, n, a, b)
+}
+
+#' @title Test hook: categorical draws
+#' @description n draws of the C++ categorical sampler, by the linear scan or,
+#' with `cumulative = TRUE`, by binary search on the cumulative sums.
+#' @param probs Probabilities.
+#' @param n Number of draws.
+#' @param cumulative Use the binary-search version.
+#' @return 0-based indices.
+#' @keywords internal
+sampleCategoricalCpp <- function(probs, n, cumulative = FALSE) {
+    .Call(`_mdir_sampleCategoricalCpp`, probs, n, cumulative)
+}
+
+#' @title Test hook: inverse-Wishart draws
+#' @description n draws of the C++ inverse-Wishart(scale, df) generator.
+#' @param scale Scale matrix.
+#' @param df Degrees of freedom.
+#' @param n Number of draws.
+#' @return A P x P x n array.
+#' @keywords internal
+rInvWishartCpp <- function(scale, df, n) {
+    .Call(`_mdir_rInvWishartCpp`, scale, df, n)
+}
+
+#' @title Test hook: the linear coefficients of Z in one phi
+#' @description A and B with Z = A + B phi(l, m), as the collapsed phi update
+#' finds them from Z (A = Z - phi B, with its guard), and A computed directly.
+#' @param w Weights.
+#' @param K Components per view.
+#' @param phi L x L matrix of phis.
+#' @param l,m Views (0-based).
+#' @return c(A from Z, A computed directly, B).
+#' @keywords internal
+phiLinearCoefficientsCpp <- function(w, K, phi, l, m) {
+    .Call(`_mdir_phiLinearCoefficientsCpp`, w, K, phi, l, m)
 }
 
 #' @title Read MCMC Samples

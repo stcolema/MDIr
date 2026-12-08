@@ -38,6 +38,22 @@
 // phi only.
 std::vector<double> mdiConnectedSums(const arma::mat& phi);
 
+// Z, C_X and the rates are computed on the linear scale (not on the log scale).
+// C_full and Z grow like P_full, the product of (1 + phi) over all pairs of views,
+// so they overflow once the sum of log(1 + phi) over the pairs passes log(DBL_MAX),
+// about 709.8: with every phi equal, near phi = 370 for 16 views, 4.7e4 for 12 and
+// 1e11 for 8 (checked with mdiNormalisingConstantCpp and weights of order one;
+// the weights move the threshold only slightly). The sampler checks the
+// tables and Z where it computes them and stops with mdiStopOverflow().
+
+// True if every connected sum is finite.
+bool mdiConnectedSumsFinite(const std::vector<double>& C);
+
+// Stops with an error that names the overflow of the normalising constant as the
+// cause, giving the number of views, the largest phi and the log of the product of
+// (1 + phi). quantity names what was found not to be finite and value is its value.
+[[noreturn]] void mdiStopOverflow(const arma::mat& phi, const char* quantity, double value);
+
 // Z from precomputed connected sums (see mdiConnectedSums).
 double mdiPartitionSumFromC(
     const arma::mat& w,
@@ -85,6 +101,26 @@ double mdiPhiRate(
     const arma::mat& phi,
     arma::uword l,
     arma::uword m
+);
+
+// A and B with Z = A + B phi(l, m), given Z at the current phi: B = dZ / dphi(l, m)
+// from mdiPhiRate() (O(3^(L - 1))) and A, the value of Z at phi(l, m) = 0, as
+// Z - phi(l, m) B, which avoids a second partition sum (O(3^L)). B sums the same
+// non-negative terms as A, restricted to the assignments with k_l = k_m, so
+// B <= A and A >= Z / (1 + phi(l, m)); the subtraction leaves a relative error in A
+// of about eps Z / A <= eps (1 + phi(l, m)). A is computed directly when the
+// subtraction gives a value that is not positive or below that bound (less a
+// relative 1e-8), or when Z / A exceeds 1e3 (so that A keeps a relative accuracy
+// of about 1e-12).
+void mdiPhiLinearCoefficients(
+    const arma::mat& w,
+    const arma::uvec& K,
+    const arma::mat& phi,
+    arma::uword l,
+    arma::uword m,
+    double Z,
+    double& A,
+    double& B
 );
 
 // Log of the Metropolis-Hastings ratio for exchanging components k and kprime of

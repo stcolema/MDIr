@@ -22,13 +22,16 @@ arma::uvec resampleIndices(const arma::vec& W, uword scheme) {
   const uword N = W.n_elem;
   arma::uvec anc(N);
   const arma::vec cum = arma::cumsum(W);
+  // A position that rounding leaves above the cumulative sum goes to the last
+  // particle with positive weight, never to a particle of weight zero after it
+  const uword last = lastPositiveIndex(W);
   if(scheme == 0) {
     // systematic: one uniform, N equally spaced positions
     const double u = randu() / (double) N;
     uword i = 0;
     for(uword j = 0; j < N; j++) {
       const double pos = u + (double) j / (double) N;
-      while(i + 1 < N && cum(i) < pos) {
+      while(i < last && cum(i) < pos) {
         i++;
       }
       anc(j) = i;
@@ -38,7 +41,7 @@ arma::uvec resampleIndices(const arma::vec& W, uword scheme) {
     for(uword j = 0; j < N; j++) {
       const double pos = randu() * cum(N - 1);
       uword i = 0;
-      while(i + 1 < N && cum(i) < pos) {
+      while(i < last && cum(i) < pos) {
         i++;
       }
       anc(j) = i;

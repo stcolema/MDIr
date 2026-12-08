@@ -1,5 +1,6 @@
 
 # include "genericFunctions.h"
+# include <algorithm>
 
 // [[Rcpp::depends(RcppArmadillo)]]
 
@@ -24,7 +25,12 @@ double rGamma(double shape, double rate) {
       "normalising constant or a weight that has underflowed or overflowed; see the notes on the mass prior in "
       "?mdiPrior.", shape, rate);
   }
-  const double x = arma::randg( distr_param(shape, 1.0 / rate) );
+  // R's own Gamma generator, driven by R's uniform stream, so that set.seed()
+  // gives the same draws on every platform and a draw is a function of the full
+  // random stream. arma::randg would, under RcppArmadillo, seed a fresh
+  // std::mt19937_64 from a single 31-bit integer at each call and then use
+  // std::gamma_distribution, whose algorithm differs between standard libraries.
+  const double x = R::rgamma(shape, 1.0 / rate);
   // A draw that overflows would feed Inf into the next conditional. Stopping is
   // safer than clamping, which would leave the weights at the floor below and
   // make them independent of the component counts without any error.
@@ -92,10 +98,14 @@ double rTruncatedGamma(double shape, double rate, double lower, double upper) {
 //' param rate Rate parameter.
 //' return N samples from Gamma(shape, rate).
 arma::vec rGamma(uword N, double shape, double rate) {
-  if(!(shape > 0.0) || !std::isfinite(shape) || !(rate > 0.0) || !std::isfinite(rate)) {
-    Rcpp::stop("rGamma: the shape and the rate must be positive and finite (shape = %g, rate = %g).", shape, rate);
+  // N draws of the scalar version, with its argument checks and its floor at the
+  // smallest positive normal double (a shape below about 0.01 otherwise gives
+  // draws of exactly zero, and log(0) downstream)
+  arma::vec out(N);
+  for(uword i = 0; i < N; i++) {
+    out(i) = rGamma(shape, rate);
   }
-  return arma::randg(N, distr_param(shape, 1.0 / rate) );
+  return out;
 };
 
 //' title The Beta Distribution
@@ -106,11 +116,12 @@ arma::vec rGamma(uword N, double shape, double rate) {
 //' param a Shape parameter.
 //' param b Shape parameter.
 //' return Sample from Beta(a, b).
-double rBeta(double a, double b) { // double theta = 1.0) {
-  double X = arma::randg( arma::distr_param(a, 1.0) );
-  double Y = arma::randg( arma::distr_param(b, 1.0) );
-  double beta = X / (double)(X + Y);
-  return(beta);
+double rBeta(double a, double b) {
+  // Both Gamma draws are floored at the smallest positive normal double, so the
+  // ratio is always defined
+  const double X = rGamma(a, 1.0);
+  const double Y = rGamma(b, 1.0);
+  return X / (X + Y);
 };
 
 //' title The Beta Distribution
@@ -123,10 +134,9 @@ double rBeta(double a, double b) { // double theta = 1.0) {
 //' param b Shape parameter.
 //' return Sample from Beta(a, b).
 arma::vec rBeta(arma::uword n, double a, double b) {
-  arma::vec X = arma::randg(n, arma::distr_param(a, 1.0) );
-  arma::vec Y = arma::randg(n, arma::distr_param(b, 1.0) );
-  arma::vec beta = X / (X + Y);
-  return(beta);
+  const arma::vec X = rGamma(n, a, 1.0);
+  const arma::vec Y = rGamma(n, b, 1.0);
+  return X / (X + Y);
 };
 
 double logSumExp(const arma::vec& x) {
@@ -135,6 +145,15 @@ double logSumExp(const arma::vec& x) {
     return m;
   }
   return m + std::log(arma::accu(arma::exp(x - m)));
+}
+
+arma::uword lastPositiveIndex(const arma::vec& probs) {
+  for(arma::uword i = probs.n_elem; i-- > 0;) {
+    if(probs(i) > 0.0) {
+      return i;
+    }
+  }
+  return probs.n_elem - 1;
 }
 
 arma::uword sampleCategorical(const arma::vec& probs) {
@@ -146,7 +165,39 @@ arma::uword sampleCategorical(const arma::vec& probs) {
       return i;
     }
   }
-  return probs.n_elem - 1;
+  // u is at or above the sum of all but the last probability. That selects the
+  // last entry, unless rounding left the sum of the probabilities below u and the
+  // last entries are zero; an entry with probability zero is never returned.
+  return lastPositiveIndex(probs);
+}
+
+arma::vec categoricalCumulative(const arma::vec& probs) {
+  // The same additions, in the same order, as the scan in sampleCategorical(),
+  // so that sampleCategoricalCumulative() returns the same index for the same u
+  arma::vec cumulative(probs.n_elem);
+  double total = 0.0;
+  for(arma::uword i = 0; i < probs.n_elem; i++) {
+    total += probs(i);
+    cumulative(i) = total;
+  }
+  return cumulative;
+}
+
+arma::uword sampleCategoricalCumulative(const arma::vec& cumulative, arma::uword last_positive) {
+  const double u = arma::randu();
+  const arma::uword n = cumulative.n_elem;
+  if(n < 2) {
+    return 0;
+  }
+  // The first i < n - 1 with u < cumulative(i), as in the scan of
+  // sampleCategorical(), by binary search on the non-decreasing sums
+  const double* first = cumulative.memptr();
+  const double* last = first + (n - 1);
+  const double* found = std::upper_bound(first, last, u);
+  if(found != last) {
+    return (arma::uword) (found - first);
+  }
+  return last_positive;
 }
 
 // Compute mean robustly with missing values
@@ -229,6 +280,38 @@ arma::mat cholLowerRobust(const arma::mat& S) {
   }
   Rcpp::stop("Covariance matrix is not positive definite and could not be repaired.");
   return Lower;
+}
+
+// Inverse-Wishart draw with scale matrix Psi and df degrees of freedom (mean
+// Psi / (df - P - 1)), by the Bartlett decomposition: if Psi = L L' and B is lower
+// triangular with B(i, i)^2 ~ chi-squared(df - i) (i = 0, ..., P - 1) and
+// B(i, j) ~ N(0, 1) below the diagonal, then L^{-T} B B' L^{-1} is Wishart(Psi^{-1},
+// df) and its inverse, Y' Y with Y = B^{-1} L', is inverse-Wishart(Psi, df). The
+// chi-squared draws use R's generator; armadillo's iwishrnd draws them with
+// std::chi_squared_distribution, from an engine seeded with one 31-bit integer per
+// call. Valid for any real df > P - 1 (armadillo's generator truncates a
+// non-integer df that is below P).
+arma::mat rInvWishart(const arma::mat& scale, double df) {
+  const arma::uword P = scale.n_rows;
+  if(scale.n_cols != P) {
+    Rcpp::stop("rInvWishart: the scale matrix must be square.");
+  }
+  if(!std::isfinite(df) || !(df > (double) P - 1.0)) {
+    Rcpp::stop("rInvWishart: the degrees of freedom must exceed P - 1 (df = %g, P = %d).", df, (int) P);
+  }
+  const arma::mat Lower = cholLowerRobust(scale);
+  arma::mat B(P, P, arma::fill::zeros);
+  for(arma::uword i = 0; i < P; i++) {
+    B(i, i) = std::sqrt(R::rchisq(df - (double) i));
+  }
+  for(arma::uword j = 0; j + 1 < P; j++) {
+    for(arma::uword i = j + 1; i < P; i++) {
+      B(i, j) = arma::randn();
+    }
+  }
+  const arma::mat Y = arma::solve(arma::trimatl(B), Lower.t());
+  const arma::mat out = Y.t() * Y;
+  return 0.5 * (out + out.t());
 }
 
 // Draw from N(mean, cov) via Cholesky.

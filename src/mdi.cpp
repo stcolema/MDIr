@@ -175,21 +175,41 @@ void mdi::initialiseMixtures() {
 // === Normalising constant, weights and phis ==================================
 
 double mdi::calcPhiRate(uword l, uword m) const {
-  return v * mdiPhiRate(w, K, phiMatrix(), l, m);
+  const arma::mat phi_mat = phiMatrix();
+  const double B = mdiPhiRate(w, K, phi_mat, l, m);
+  if(!std::isfinite(B)) {
+    mdiStopOverflow(phi_mat, "the rate of a phi", B);
+  }
+  return v * B;
 }
 
+// Z and the connected sums are computed on the linear scale and overflow when the
+// product of (1 + phi) over the pairs of views exceeds the largest double (see
+// mdiPartition.h). They are checked where they are computed, so that the error
+// names that cause rather than the mass prior (the weights, v and the rates of
+// the Gamma draws would otherwise be the first to fail).
 void mdi::refreshPartitionTables() {
   if(partition_tables.empty()
        || partition_tables_phis.n_elem != phis.n_elem
        || !all(partition_tables_phis == phis)) {
-    partition_tables = mdiConnectedSums(phiMatrix());
+    const arma::mat phi_mat = phiMatrix();
+    partition_tables = mdiConnectedSums(phi_mat);
     partition_tables_phis = phis;
+    if(!mdiConnectedSumsFinite(partition_tables)) {
+      const double C_full = partition_tables.back();
+      partition_tables.clear();
+      partition_tables_phis.reset();
+      mdiStopOverflow(phi_mat, "the connected sum of all views", C_full);
+    }
   }
 }
 
 void mdi::updateNormalisingConstant() {
   refreshPartitionTables();
   Z = mdiPartitionSumFromC(w, K, partition_tables);
+  if(Z == arma::datum::inf) {
+    mdiStopOverflow(phiMatrix(), "the normalising constant Z", Z);
+  }
 }
 
 void mdi::sampleStrategicLatentVariable() {
@@ -265,19 +285,31 @@ void mdi::updatePhisSlice() {
   if(L == 1) {
     return;
   }
+  // Z is linear in each phi: Z = A + B phi(l, m). Z is computed once per sweep,
+  // A is found from it (mdiPhiLinearCoefficients()) and, after the draw,
+  // Z = A + B phi'. This saves a full partition sum per pair.
+  arma::mat phi_mat = phiMatrix();
+  refreshPartitionTables();
+  double Z_current = mdiPartitionSumFromC(w, K, partition_tables);
+  if(Z_current == arma::datum::inf) {
+    mdiStopOverflow(phi_mat, "the normalising constant Z", Z_current);
+  }
   for(uword l = 0; l + 1 < L; l++) {
     for(uword m = l + 1; m < L; m++) {
       const uword idx = phi_map(l, m);
       const double N_lm = (double) accu(labels.col(l) == labels.col(m));
 
-      // Z is linear in phi(l, m): Z = A + B phi
-      arma::mat phi_mat = phiMatrix();
-      const double B = mdiPhiRate(w, K, phi_mat, l, m);
-      phi_mat(l, m) = 0.0;
-      phi_mat(m, l) = 0.0;
-      const double A = mdiPartitionSum(w, K, phi_mat);
+      double A = 0.0, B = 0.0;
+      mdiPhiLinearCoefficients(w, K, phi_mat, l, m, Z_current, A, B);
+      if(!std::isfinite(A) || !std::isfinite(B)) {
+        mdiStopOverflow(phi_mat, std::isfinite(B) ? "Z at phi = 0" : "the rate of a phi", std::isfinite(B) ? A : B);
+      }
 
-      phis(idx) = mdiSamplePhiSlice(phis(idx), N_lm, (double) N, A, B, phi_shape_prior, phi_rate_prior);
+      const double phi_new = mdiSamplePhiSlice(phis(idx), N_lm, (double) N, A, B, phi_shape_prior, phi_rate_prior);
+      phis(idx) = phi_new;
+      phi_mat(l, m) = phi_new;
+      phi_mat(m, l) = phi_new;
+      Z_current = A + B * phi_new;
     }
   }
 }
@@ -581,6 +613,19 @@ arma::umat mdi::samplePriorLabels(uword n_items) const {
     const uword n_comb = (uword) n_combinations;
     arma::umat combinations(n_comb, L);
     arma::vec log_prob(n_comb);
+    // The logs are taken once; the sums below add the same terms in the same order
+    arma::mat log_w(K_max, L, arma::fill::zeros);
+    for(uword l = 0; l < L; l++) {
+      for(uword k = 0; k < K(l); k++) {
+        log_w(k, l) = std::log(w(k, l));
+      }
+    }
+    arma::mat log1p_phi(L, L, arma::fill::zeros);
+    for(uword l = 0; l + 1 < L; l++) {
+      for(uword m = l + 1; m < L; m++) {
+        log1p_phi(l, m) = std::log1p(phi_mat(l, m));
+      }
+    }
     for(uword i = 0; i < n_comb; i++) {
       uword remainder = i;
       for(uword l = 0; l < L; l++) {
@@ -589,20 +634,25 @@ arma::umat mdi::samplePriorLabels(uword n_items) const {
       }
       double lp = 0.0;
       for(uword l = 0; l < L; l++) {
-        lp += std::log(w(combinations(i, l), l));
+        lp += log_w(combinations(i, l), l);
       }
       for(uword l = 0; l + 1 < L; l++) {
         for(uword m = l + 1; m < L; m++) {
           if(combinations(i, l) == combinations(i, m)) {
-            lp += std::log1p(phi_mat(l, m));
+            lp += log1p_phi(l, m);
           }
         }
       }
       log_prob(i) = lp;
     }
     const arma::vec prob = arma::exp(log_prob - logSumExp(log_prob));
+    // Every item is drawn from the same table, so the cumulative sums are formed
+    // once and each draw is a binary search: one uniform per item, mapped to the
+    // index exactly as sampleCategorical(prob) maps it
+    const arma::vec cumulative = categoricalCumulative(prob);
+    const uword last_positive = lastPositiveIndex(prob);
     for(uword n = 0; n < n_items; n++) {
-      out.row(n) = combinations.row(sampleCategorical(prob));
+      out.row(n) = combinations.row(sampleCategoricalCumulative(cumulative, last_positive));
     }
     return out;
   }

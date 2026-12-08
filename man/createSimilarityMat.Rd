@@ -4,16 +4,21 @@
 \alias{createSimilarityMat}
 \title{Create Similarity Matrix}
 \usage{
-createSimilarityMat(allocations)
+createSimilarityMat(allocations, weights = NULL)
 }
 \arguments{
 \item{allocations}{Matrix of sampled partitions. Columns correspond to 
 items/samples being clustered, each row is a sampled partition.}
+
+\item{weights}{Optional non-negative weights of the rows (the sampled
+partitions), with a positive sum. With weights \eqn{W_s} entry \eqn{(i, j)}
+is \eqn{\sum_s W_s 1[z_{si} = z_{sj}] / \sum_s W_s}; without them every row
+has the same weight.}
 }
 \value{
-A symmetric N x N matrix (for N rows in allocations) describing 
-the fraction of iterations for which each pairwise combination of points are
-assigned the same label.
+A symmetric N x N matrix (for N columns in allocations) describing
+the (weighted) fraction of iterations for which each pairwise combination of
+points are assigned the same label.
 }
 \description{
 Constructs a similarity matrix of the pairwise coclustering 

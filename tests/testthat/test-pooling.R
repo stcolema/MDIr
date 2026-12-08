@@ -79,15 +79,29 @@ test_that("pooling shrinks the scales of small components toward the shared scal
   X <- cbind(c(rnorm(40, 0, 0.5), rnorm(40, 6, 0.5), rnorm(3, 12, 1.5)))
   rownames(X) <- seq_len(nrow(X))
   labels <- matrix(rep(1:3, c(40, 40, 3)), ncol = 1)
-  post_var <- function(dp) {
+  # Posterior mean of log(variance) of each component, Rao-Blackwellised: with the
+  # labels fixed, the variance of component k given the shared scale s is
+  # InvGamma((nu + n_k) / 2, b_k(s) / 2) with b_k(s) = s + SS_k + kappa n_k / (kappa + n_k)
+  # (xbar_k - xi)^2, so E[log var_k | s] = log(b_k(s) / 2) - digamma((nu + n_k) / 2).
+  # The plain mean of the sampled variances has a Monte Carlo error larger than the
+  # effect tested here (about 0.013 on the log scale for these data), so the
+  # outcome depended on the random stream; averaged over the draws of s, as here,
+  # the error is about 0.002.
+  hp <- mdir:::densityHyperparameters(X, 3, 0, c(0, 1, 1, 2, 1))
+  post_logvar <- function(dp) {
     fit <- callMDI(list(X), n_iter = 6000, thin = 3, types = "G", K_max = 3, initial_labels = labels,
                    initial_labels_as_intended = TRUE, fixed = matrix(1, nrow(X), 1), density_prior = dp)
-    th <- fit$parameters[[1]][-(1:200), , drop = FALSE]     # mu (3), variances (3)
-    colMeans(th[, 4:6])
+    s <- fit$pooled_hyperparameters[[1]][-(1:200), 1]
+    sapply(1:3, function(k) {
+      x <- X[labels[, 1] == k, 1]
+      n <- length(x)
+      b <- s + sum((x - mean(x))^2) + hp$kappa * n / (hp$kappa + n) * (mean(x) - drop(hp$xi))^2
+      mean(log(b / 2)) - digamma((hp$nu + n) / 2)
+    })
   }
-  pooled <- post_var(densityPrior(scale_pool_shape = 2))
-  fixed <- post_var(densityPrior(scale_pool_shape = 0))
+  pooled <- post_logvar(densityPrior(scale_pool_shape = 2))
+  fixed <- post_logvar(densityPrior(scale_pool_shape = 0))
   # the tiny component's variance estimate is closer to the big components' with pooling
-  expect_lt(abs(log(pooled[3]) - log(pooled[1])), abs(log(fixed[3]) - log(fixed[1])) + 1e-8)
+  expect_lt(abs(pooled[3] - pooled[1]), abs(fixed[3] - fixed[1]))
   expect_true(all(is.finite(pooled)))
 })

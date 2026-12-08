@@ -141,6 +141,34 @@ std::vector<double> mdiConnectedSums(const arma::mat& phi) {
   return C;
 }
 
+bool mdiConnectedSumsFinite(const std::vector<double>& C) {
+  for(uword X = 0; X < C.size(); X++) {
+    if(!std::isfinite(C[X])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+void mdiStopOverflow(const arma::mat& phi, const char* quantity, double value) {
+  const uword L = phi.n_cols;
+  double max_phi = 0.0, log_product = 0.0;
+  for(uword l = 0; l + 1 < L; l++) {
+    for(uword m = l + 1; m < L; m++) {
+      max_phi = std::max(max_phi, phi(l, m));
+      log_product += std::log1p(phi(l, m));
+    }
+  }
+  Rcpp::stop(
+    "The MDI normalising constant overflowed double precision: %s is %g, with %d views and a largest phi of %g. "
+    "The normalising constant grows like the product of (1 + phi) over the %d pairs of views, whose log is %.1f "
+    "here, and a double overflows once its log exceeds about 709.8 (for example 16 views with every phi near 370, "
+    "or 12 views with every phi near 5e4). The cause is the number of views together with the size of phi, not the "
+    "mass prior. Use fewer views, or a prior on phi with less probability on large values (a smaller phi_shape or "
+    "a larger phi_rate in mdiPrior()); see ?mdiPrior.",
+    quantity, value, (int) L, max_phi, (int) (L * (L - 1) / 2), log_product);
+}
+
 double mdiPartitionSumFromC(
     const arma::mat& w,
     const arma::uvec& K,
@@ -168,25 +196,41 @@ double mdiPartitionSum(
   return mdiPartitionSumFromC(w, K, mdiConnectedSums(phi));
 }
 
-arma::vec mdiWeightRates(
+namespace {
+
+// The tables that every rate of every view shares: K_min and high (subsetTables())
+// and the set-partition sums G (setPartitionSums(); G[full] is Z). They depend on
+// the weights and the connected sums, not on the view whose rates are wanted.
+struct partitionTables {
+  std::vector<uword> K_min, high;
+  std::vector<double> G;
+};
+
+void buildPartitionTables(
     const arma::mat& w,
     const arma::uvec& K,
     const std::vector<double>& C,
+    partitionTables& tables
+) {
+  std::vector<double> s;
+  subsetTables(w, K, tables.K_min, tables.high);
+  weightProductSums(w, tables.K_min, tables.high, s);
+  setPartitionSums(C, s, tables.G);
+}
+
+arma::vec weightRatesFromTables(
+    const arma::mat& w,
+    const arma::uvec& K,
+    const std::vector<double>& C,
+    const partitionTables& tables,
     arma::uword lstar
 ) {
   const uword L = w.n_cols;
-  checkNumberOfViews(L);
-  if(C.size() != ((uword) 1 << L)) {
-    Rcpp::stop("mdiWeightRates: the connected sums do not match the number of views.");
-  }
   const uword n_sets = (uword) 1 << L, full = n_sets - 1, lbit = (uword) 1 << lstar;
   const uword rest_mask = full ^ lbit;
-
-  std::vector<uword> K_min, high;
-  std::vector<double> s, G;
-  subsetTables(w, K, K_min, high);
-  weightProductSums(w, K_min, high, s);
-  setPartitionSums(C, s, G);
+  const std::vector<uword>& K_min = tables.K_min;
+  const std::vector<uword>& high = tables.high;
+  const std::vector<double>& G = tables.G;
 
   // Z is linear in w(kstar, lstar). Collecting the terms by the block B of the
   // set partition that holds lstar gives
@@ -216,6 +260,24 @@ arma::vec mdiWeightRates(
     rates(k) = total;
   }
   return rates;
+}
+
+}
+
+arma::vec mdiWeightRates(
+    const arma::mat& w,
+    const arma::uvec& K,
+    const std::vector<double>& C,
+    arma::uword lstar
+) {
+  const uword L = w.n_cols;
+  checkNumberOfViews(L);
+  if(C.size() != ((uword) 1 << L)) {
+    Rcpp::stop("mdiWeightRates: the connected sums do not match the number of views.");
+  }
+  partitionTables tables;
+  buildPartitionTables(w, K, C, tables);
+  return weightRatesFromTables(w, K, C, tables, lstar);
 }
 
 double mdiSwapLogRatio(
@@ -306,6 +368,32 @@ double mdiPhiRate(
     }
   }
   return mdiPartitionSum(w_merged, K_merged, phi_merged);
+}
+
+void mdiPhiLinearCoefficients(
+    const arma::mat& w,
+    const arma::uvec& K,
+    const arma::mat& phi,
+    arma::uword l,
+    arma::uword m,
+    double Z,
+    double& A,
+    double& B
+) {
+  // The relative error of A = Z - phi B is about c eps Z / A, where c (about 10)
+  // reflects the rounding already in Z and B. Above this Z / A it could exceed
+  // about 1e-12 (measured: at most 7e-13 for Z / A <= 1e3, 1.2e-11 for Z / A up to
+  // 1e4, L = 2 to 10), and A is computed directly.
+  const double kMaxZOverA = 1e3;
+  const double phi_lm = phi(l, m);
+  B = mdiPhiRate(w, K, phi, l, m);
+  A = Z - phi_lm * B;
+  if(!(A > 0.0) || A < (Z / (1.0 + phi_lm)) * (1.0 - 1e-8) || Z > kMaxZOverA * A) {
+    arma::mat phi_zero = phi;
+    phi_zero(l, m) = 0.0;
+    phi_zero(m, l) = 0.0;
+    A = mdiPartitionSum(w, K, phi_zero);
+  }
 }
 
 // === Marginal likelihood of an item and its class probabilities ==============
@@ -434,10 +522,18 @@ arma::mat mdiClassProbabilities(
     log_numerator = -arma::datum::inf;
     return probs;
   }
-  const double Z_G = mdiPartitionSumFromC(G, K, C);
+  checkNumberOfViews(L);
+  if(C.size() != ((uword) 1 << L)) {
+    Rcpp::stop("mdiClassProbabilities: the connected sums do not match the number of views.");
+  }
+  // The subset tables and the set-partition sums do not depend on the view, so
+  // they are built once for all views (G[full] is Z(w * g))
+  partitionTables tables;
+  buildPartitionTables(G, K, C, tables);
+  const double Z_G = tables.G[((uword) 1 << L) - 1];
   log_numerator = std::log(Z_G) + shift;
   for(uword l = 0; l < L; l++) {
-    const arma::vec rates = mdiWeightRates(G, K, C, l);
+    const arma::vec rates = weightRatesFromTables(G, K, C, tables, l);
     for(uword k = 0; k < K(l); k++) {
       probs(k, l) = G(k, l) * rates(k) / Z_G;
     }

@@ -78,7 +78,7 @@ Rcpp::List mvn::hyperparameterList() const {
 
 void mvn::sampleCovPrior() {
   for(arma::uword k = 0; k < K; k++){
-    cov.slice(k) = arma::iwishrnd(scale, nu);
+    cov.slice(k) = rInvWishart(scale, nu);
   }
 };
 
@@ -182,13 +182,13 @@ void mvn::sampleKthComponentParameters(
     const arma::mat scale_n = scale + beta * sample_cov
       + ((kappa * n_eff) / kappa_n) * (dist * dist.t());
 
-    cov.slice(k) = iwishrnd(scale_n, nu + n_eff);
+    cov.slice(k) = rInvWishart(scale_n, nu + n_eff);
 
     const arma::vec mu_n = (kappa * xi + n_eff * sample_mean) / kappa_n;
     mu.col(k) = rmvnormChol(mu_n, cov.slice(k) / kappa_n);
   } else{
     // Empty components are drawn from the prior
-    cov.slice(k) = iwishrnd(scale, nu);
+    cov.slice(k) = rInvWishart(scale, nu);
     mu.col(k) = rmvnormChol(xi, cov.slice(k) / kappa);
   }
 
@@ -354,6 +354,13 @@ double mvn::logMarginalLikelihood(const collapsedStats& st, double beta) const {
   }
   const double n_eff = beta * st.n, kappa_n = kappa + n_eff, Pd = (double) P;
   const arma::vec dbar = st.s / st.n;
+  // S2 - s s' / n cancels: with the data centred at xi, S loses about
+  // eps (m / sd)^2 of relative accuracy for a cluster m within-cluster sds from xi
+  // (measured: 3e-7 at 1e4 sds, 2e-3 at 1e6, none left near 1e8). It is harmless
+  // below about 1e4 sds. Beyond that the log determinant below still holds, because
+  // the error lies along the offset, where kappa n / (kappa + n) dbar dbar' is far
+  // larger: measured log marginal error below 2e-7 for n <= 1000, P = 2,
+  // kappa = 0.01, a unit prior scale and offsets up to 1e8 sds.
   const arma::mat S = st.S2 - st.s * st.s.t() / st.n;
   const arma::mat scale_n = scale + beta * S + (kappa * n_eff / kappa_n) * (dbar * dbar.t());
   auto logMultivariateGamma = [&](double a) {

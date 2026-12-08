@@ -128,9 +128,20 @@ Rcpp::List runMDI(
     mass_record(n_saved, L, arma::fill::zeros),
     outlier_weight_record(n_saved, L, arma::fill::zeros);
   
-  ucube class_record(n_saved, N, L), outlier_record(n_saved, N, L);
+  ucube class_record(n_saved, N, L);
   class_record.zeros();
-  outlier_record.zeros();
+
+  // Outlier indicators are recorded only for the views with an outlier component;
+  // in the others every indicator is zero. The draws x N x L array that R receives
+  // is built once at the end (it holds doubles, as the wrapped ucube did), so the
+  // full-size record is not also held in C++.
+  std::vector<uword> outlier_views;
+  for(uword l = 0; l < L; l++) {
+    if(my_mdi_initial.mixtures[l]->outlierComponent_ptr->active()) {
+      outlier_views.push_back(l);
+    }
+  }
+  ucube outlier_record(n_saved, N, outlier_views.size(), arma::fill::zeros);
   
   cube weight_record(n_saved, K_max, L, arma::fill::zeros);
   ucube N_k_record(K_max, L, n_saved, arma::fill::zeros);
@@ -173,7 +184,6 @@ Rcpp::List runMDI(
       if(save_allocation_probabilities(l)) {
         alloc(l).slice(s) = my_mdi.mixtures[l]->alloc;
       }
-      outlier_record.slice(l).row(s) = my_mdi.mixtures[l]->outliers.t();
       outlier_weight_record(s, l) = my_mdi.mixtures[l]->outlierComponent_ptr->outlier_weight;
       
       const auto& density_ptr = my_mdi.mixtures[l]->density_ptr;
@@ -191,6 +201,9 @@ Rcpp::List runMDI(
           imputed_record(l)(s, i) = density_ptr->X(missing_cells(l)(i, 0), missing_cells(l)(i, 1));
         }
       }
+    }
+    for(uword j = 0; j < outlier_views.size(); j++) {
+      outlier_record.slice(j).row(s) = my_mdi.mixtures[outlier_views[j]]->outliers.t();
     }
     const arma::vec pointwise = my_mdi.pointwiseLogLikelihood();
     joint_likelihood_record(s) = accu(pointwise);
@@ -329,12 +342,23 @@ Rcpp::List runMDI(
     );
   }
   
+  // The draws x N x L array of outlier indicators, zero in views without outliers
+  Rcpp::NumericVector outliers_out(Rcpp::Dimension(n_saved, N, L));
+  for(uword j = 0; j < outlier_views.size(); j++) {
+    const uword offset = outlier_views[j] * n_saved * N;
+    const uword* src = outlier_record.slice_memptr(j);
+    for(uword i = 0; i < n_saved * N; i++) {
+      outliers_out[offset + i] = (double) src[i];
+    }
+  }
+  outlier_record.reset();
+
   Rcpp::List result = List::create(
       Named("allocations") = class_record,
       Named("phis") = phis_record,
       Named("weights") = weight_record,
       Named("mass") = mass_record,
-      Named("outliers") = outlier_record,
+      Named("outliers") = outliers_out,
       Named("outlier_weights") = outlier_weight_record,
       Named("allocation_probabilities") = alloc,
       Named("N_k") = N_k_record,

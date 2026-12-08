@@ -12,13 +12,14 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
 // createSimilarityMat
-arma::mat createSimilarityMat(arma::umat allocations);
-RcppExport SEXP _mdir_createSimilarityMat(SEXP allocationsSEXP) {
+arma::mat createSimilarityMat(arma::umat allocations, Rcpp::Nullable<Rcpp::NumericVector> weights);
+RcppExport SEXP _mdir_createSimilarityMat(SEXP allocationsSEXP, SEXP weightsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< arma::umat >::type allocations(allocationsSEXP);
-    rcpp_result_gen = Rcpp::wrap(createSimilarityMat(allocations));
+    Rcpp::traits::input_parameter< Rcpp::Nullable<Rcpp::NumericVector> >::type weights(weightsSEXP);
+    rcpp_result_gen = Rcpp::wrap(createSimilarityMat(allocations, weights));
     return rcpp_result_gen;
 END_RCPP
 }
@@ -382,6 +383,73 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// rGammaCpp
+arma::vec rGammaCpp(arma::uword n, double shape, double rate);
+RcppExport SEXP _mdir_rGammaCpp(SEXP nSEXP, SEXP shapeSEXP, SEXP rateSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::uword >::type n(nSEXP);
+    Rcpp::traits::input_parameter< double >::type shape(shapeSEXP);
+    Rcpp::traits::input_parameter< double >::type rate(rateSEXP);
+    rcpp_result_gen = Rcpp::wrap(rGammaCpp(n, shape, rate));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rBetaCpp
+arma::vec rBetaCpp(arma::uword n, double a, double b);
+RcppExport SEXP _mdir_rBetaCpp(SEXP nSEXP, SEXP aSEXP, SEXP bSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::uword >::type n(nSEXP);
+    Rcpp::traits::input_parameter< double >::type a(aSEXP);
+    Rcpp::traits::input_parameter< double >::type b(bSEXP);
+    rcpp_result_gen = Rcpp::wrap(rBetaCpp(n, a, b));
+    return rcpp_result_gen;
+END_RCPP
+}
+// sampleCategoricalCpp
+arma::uvec sampleCategoricalCpp(arma::vec probs, arma::uword n, bool cumulative);
+RcppExport SEXP _mdir_sampleCategoricalCpp(SEXP probsSEXP, SEXP nSEXP, SEXP cumulativeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::vec >::type probs(probsSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type n(nSEXP);
+    Rcpp::traits::input_parameter< bool >::type cumulative(cumulativeSEXP);
+    rcpp_result_gen = Rcpp::wrap(sampleCategoricalCpp(probs, n, cumulative));
+    return rcpp_result_gen;
+END_RCPP
+}
+// rInvWishartCpp
+arma::cube rInvWishartCpp(arma::mat scale, double df, arma::uword n);
+RcppExport SEXP _mdir_rInvWishartCpp(SEXP scaleSEXP, SEXP dfSEXP, SEXP nSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::mat >::type scale(scaleSEXP);
+    Rcpp::traits::input_parameter< double >::type df(dfSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type n(nSEXP);
+    rcpp_result_gen = Rcpp::wrap(rInvWishartCpp(scale, df, n));
+    return rcpp_result_gen;
+END_RCPP
+}
+// phiLinearCoefficientsCpp
+arma::vec phiLinearCoefficientsCpp(arma::mat w, arma::uvec K, arma::mat phi, arma::uword l, arma::uword m);
+RcppExport SEXP _mdir_phiLinearCoefficientsCpp(SEXP wSEXP, SEXP KSEXP, SEXP phiSEXP, SEXP lSEXP, SEXP mSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::mat >::type w(wSEXP);
+    Rcpp::traits::input_parameter< arma::uvec >::type K(KSEXP);
+    Rcpp::traits::input_parameter< arma::mat >::type phi(phiSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type l(lSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type m(mSEXP);
+    rcpp_result_gen = Rcpp::wrap(phiLinearCoefficientsCpp(w, K, phi, l, m));
+    return rcpp_result_gen;
+END_RCPP
+}
 // readMCMCsamples
 arma::mat readMCMCsamples(arma::uword n_samples, arma::uword n_params, std::string load_dir);
 RcppExport SEXP _mdir_readMCMCsamples(SEXP n_samplesSEXP, SEXP n_paramsSEXP, SEXP load_dirSEXP) {
@@ -527,7 +595,7 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_mdir_createSimilarityMat", (DL_FUNC) &_mdir_createSimilarityMat, 1},
+    {"_mdir_createSimilarityMat", (DL_FUNC) &_mdir_createSimilarityMat, 2},
     {"_mdir_jointAllocationDrawCpp", (DL_FUNC) &_mdir_jointAllocationDrawCpp, 7},
     {"_mdir_gammaLogLikelihood", (DL_FUNC) &_mdir_gammaLogLikelihood, 3},
     {"_mdir_invGammaLogLikelihood", (DL_FUNC) &_mdir_invGammaLogLikelihood, 3},
@@ -551,6 +619,11 @@ static const R_CallMethodDef CallEntries[] = {
     {"_mdir_mdiClassProbabilitiesCpp", (DL_FUNC) &_mdir_mdiClassProbabilitiesCpp, 4},
     {"_mdir_phiSliceChainCpp", (DL_FUNC) &_mdir_phiSliceChainCpp, 10},
     {"_mdir_phiConditionalLogDensityCpp", (DL_FUNC) &_mdir_phiConditionalLogDensityCpp, 10},
+    {"_mdir_rGammaCpp", (DL_FUNC) &_mdir_rGammaCpp, 3},
+    {"_mdir_rBetaCpp", (DL_FUNC) &_mdir_rBetaCpp, 3},
+    {"_mdir_sampleCategoricalCpp", (DL_FUNC) &_mdir_sampleCategoricalCpp, 3},
+    {"_mdir_rInvWishartCpp", (DL_FUNC) &_mdir_rInvWishartCpp, 3},
+    {"_mdir_phiLinearCoefficientsCpp", (DL_FUNC) &_mdir_phiLinearCoefficientsCpp, 5},
     {"_mdir_readMCMCsamples", (DL_FUNC) &_mdir_readMCMCsamples, 3},
     {"_mdir_runMDI", (DL_FUNC) &_mdir_runMDI, 24},
     {"_mdir_runMDIWriteToFile", (DL_FUNC) &_mdir_runMDIWriteToFile, 15},

@@ -64,10 +64,24 @@ double logSumExp(const arma::vec& x);
 //' @title Sample from a discrete distribution
 //' @description Draws an index from a probability vector by inversion. The 
 //' returned index is always valid, even if floating point error leaves the 
-//' cumulative sum marginally below one.
+//' cumulative sum marginally below one, and an entry with probability zero is
+//' never returned (when rounding leaves u above the sum, the last entry with
+//' positive probability is).
 //' @param probs Probabilities (non-negative, summing to one).
 //' @return Index in 0, ..., length(probs) - 1.
 arma::uword sampleCategorical(const arma::vec& probs);
+
+// Index of the last entry of probs that is positive (the last index if none is)
+arma::uword lastPositiveIndex(const arma::vec& probs);
+
+// Cumulative sums of probs, formed in the order sampleCategorical() forms them
+arma::vec categoricalCumulative(const arma::vec& probs);
+
+// The draw of sampleCategorical(probs), for many draws from the same probs: one
+// uniform per draw, the same mapping from it to the index, found by binary
+// search. cumulative is categoricalCumulative(probs) and last_positive is
+// lastPositiveIndex(probs).
+arma::uword sampleCategoricalCumulative(const arma::vec& cumulative, arma::uword last_positive);
 
 //' @title Sample mean
 //' @description calculate the sample mean of a matrix X accounting for missing values.
@@ -93,6 +107,10 @@ arma::mat cholLowerRobust(const arma::mat& S);
 //' @param cov Covariance matrix.
 //' @return One draw from N(mean, cov).
 arma::vec rmvnormChol(const arma::vec& mean, const arma::mat& cov);
+
+// Inverse-Wishart(scale, df) draw (mean scale / (df - P - 1)) by the Bartlett
+// decomposition, with R's random number generator; needs df > P - 1.
+arma::mat rInvWishart(const arma::mat& scale, double df);
 
 //' @title Conditional multivariate normal
 //' @description Moments of the entries `miss` of a N(mu, Sigma) vector given 

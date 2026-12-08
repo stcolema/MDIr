@@ -20,10 +20,14 @@ using namespace arma ;
 //' @description Constructs a similarity matrix of the pairwise coclustering 
 //' rate.
 //' @param allocations Matrix of sampled partitions. Columns correspond to 
-//' items/samples being clustered, each row is a sampled partition. 
-//' @return A symmetric N x N matrix (for N rows in allocations) describing 
-//' the fraction of iterations for which each pairwise combination of points are
-//' assigned the same label.
+//' items/samples being clustered, each row is a sampled partition.
+//' @param weights Optional non-negative weights of the rows (the sampled
+//' partitions), with a positive sum. With weights \eqn{W_s} entry \eqn{(i, j)}
+//' is \eqn{\sum_s W_s 1[z_{si} = z_{sj}] / \sum_s W_s}; without them every row
+//' has the same weight.
+//' @return A symmetric N x N matrix (for N columns in allocations) describing
+//' the (weighted) fraction of iterations for which each pairwise combination of
+//' points are assigned the same label.
 //' @examples
 //' 
 //' N <- 100
@@ -47,6 +51,6 @@ using namespace arma ;
 //' createSimilarityMat(mcmc_out$allocations[, , 1])
 //' @export
 // [[Rcpp::export]]
-arma::mat createSimilarityMat(arma::umat allocations);
+arma::mat createSimilarityMat(arma::umat allocations, Rcpp::Nullable<Rcpp::NumericVector> weights = R_NilValue);
 
 #endif /* CREATESIMILARITYMAT_H */

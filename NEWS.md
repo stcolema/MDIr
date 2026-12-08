@@ -1,5 +1,41 @@
 # mdir (development version)
 
+## Numerics and efficiency of the C++ core
+
+* Seeded results differ from earlier versions. Gamma draws now come from R's own generator
+  (`R::rgamma()`), and the Beta, Dirichlet and inverse-Wishart draws are built from it. Before, they came from
+  armadillo's `randg()` and `iwishrnd()`, which under RcppArmadillo seed a new `std::mt19937_64` from a single 31-bit
+  integer drawn from R at every call and then use `std::gamma_distribution` or `std::chi_squared_distribution`. The
+  algorithms of those are left to the C++ standard library, so the same `set.seed()` gave different chains with
+  libc++ (macOS) and libstdc++ (Linux, Windows), and each draw was a function of a 31-bit integer. `set.seed()` now
+  gives the same chain on every platform. The inverse-Wishart draw uses the Bartlett decomposition, which is also
+  correct for a non-integer number of degrees of freedom below the dimension, where armadillo truncated it. Seeding
+  a new generator at every draw was also slow: with 30 items, four univariate views and 20 components per view, a
+  sweep now takes about half the time it did.
+* The Gamma generator that draws several values at once (used for the initial phis and masses) now has the floor at
+  the smallest positive normal double and the argument checks of the single-draw version; with a shape below about
+  0.01 it could return exactly zero.
+* The categorical sampler, and the resampling of `smcMDI()`, could return an index of probability zero when rounding
+  left the uniform draw above the cumulative sum. They now return the last index with positive probability.
+* The MDI normalising constant is computed on the linear scale and overflows once the product of `1 + phi` over the
+  pairs of views exceeds the largest double: with every phi equal, near phi = 370 for 16 views and 4.7e4 for 12
+  views. A run that reached this stopped with an error that blamed the mass prior. It now stops with an error that
+  names the cause and gives the number of views and the largest phi. `?mdiPrior` describes the region, and the cost
+  of the exact calculation for many views.
+* The collapsed (`"slice"`) phi update computes the normalising constant once per sweep and finds its value at
+  `phi = 0` from it, rather than from a second exact sum for every pair of views. It samples the same distribution
+  and costs about the same as the `"gibbs"` update: 0.027 s instead of 0.069 s per sweep with 12 views of 20
+  components, and 0.29 s instead of 0.71 s with 14.
+* `weightedPSM()` counts the weighted co-clustering in C++: 0.03 s instead of 5.8 s for 200 draws of 800 items with
+  200 distinct labels, with the same result to rounding. `createSimilarityMat()` has a new `weights` argument for this.
+* The outlier indicators are recorded in C++ only for views with an outlier component; `outliers` keeps its shape
+  (draws x items x views, zero in views without outliers), but the run no longer holds a second full-size copy.
+* Prior draws of the labels (`simulatePriorPredictive()`, the start of `smcMDI()`) find each item's joint component
+  by binary search instead of a linear scan, with the same draws for the same seed: 0.27 s instead of about 2.6 s
+  per prior predictive dataset with 2000 items, 4 views and 45 components.
+* The class probabilities of an item (`predictMDI()`) build the tables of the partition sum once for all views.
+  The results are unchanged, and the cost halves with 8 views.
+
 ## Corrected: underflow when the best-fitting component has a tiny weight
 
 * The marginal likelihood of an item (the `joint_likelihood` trace, `pointwiseLogLik()`, the log predictive of

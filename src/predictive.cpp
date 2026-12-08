@@ -517,3 +517,80 @@ arma::vec phiConditionalLogDensityCpp(arma::vec phi, arma::mat w, arma::uvec K, 
   }
   return out;
 }
+
+//' @title Test hook: Gamma draws
+//' @description n draws of the C++ Gamma(shape, rate) generator used by the
+//' samplers (R's generator, floored at the smallest positive normal double).
+//' @param n Number of draws.
+//' @param shape,rate Shape and rate.
+//' @return The draws.
+//' @keywords internal
+// [[Rcpp::export]]
+arma::vec rGammaCpp(arma::uword n, double shape, double rate) {
+  return rGamma(n, shape, rate);
+}
+
+//' @title Test hook: Beta draws
+//' @description n draws of the C++ Beta(a, b) generator (a ratio of Gamma draws).
+//' @param n Number of draws.
+//' @param a,b Shapes.
+//' @return The draws.
+//' @keywords internal
+// [[Rcpp::export]]
+arma::vec rBetaCpp(arma::uword n, double a, double b) {
+  return rBeta(n, a, b);
+}
+
+//' @title Test hook: categorical draws
+//' @description n draws of the C++ categorical sampler, by the linear scan or,
+//' with `cumulative = TRUE`, by binary search on the cumulative sums.
+//' @param probs Probabilities.
+//' @param n Number of draws.
+//' @param cumulative Use the binary-search version.
+//' @return 0-based indices.
+//' @keywords internal
+// [[Rcpp::export]]
+arma::uvec sampleCategoricalCpp(arma::vec probs, arma::uword n, bool cumulative = false) {
+  arma::uvec out(n);
+  const arma::vec cum = categoricalCumulative(probs);
+  const arma::uword last = lastPositiveIndex(probs);
+  for(arma::uword i = 0; i < n; i++) {
+    out(i) = cumulative ? sampleCategoricalCumulative(cum, last) : sampleCategorical(probs);
+  }
+  return out;
+}
+
+//' @title Test hook: inverse-Wishart draws
+//' @description n draws of the C++ inverse-Wishart(scale, df) generator.
+//' @param scale Scale matrix.
+//' @param df Degrees of freedom.
+//' @param n Number of draws.
+//' @return A P x P x n array.
+//' @keywords internal
+// [[Rcpp::export]]
+arma::cube rInvWishartCpp(arma::mat scale, double df, arma::uword n) {
+  arma::cube out(scale.n_rows, scale.n_cols, n);
+  for(arma::uword i = 0; i < n; i++) {
+    out.slice(i) = rInvWishart(scale, df);
+  }
+  return out;
+}
+
+//' @title Test hook: the linear coefficients of Z in one phi
+//' @description A and B with Z = A + B phi(l, m), as the collapsed phi update
+//' finds them from Z (A = Z - phi B, with its guard), and A computed directly.
+//' @param w Weights.
+//' @param K Components per view.
+//' @param phi L x L matrix of phis.
+//' @param l,m Views (0-based).
+//' @return c(A from Z, A computed directly, B).
+//' @keywords internal
+// [[Rcpp::export]]
+arma::vec phiLinearCoefficientsCpp(arma::mat w, arma::uvec K, arma::mat phi, arma::uword l, arma::uword m) {
+  double A = 0.0, B = 0.0;
+  mdiPhiLinearCoefficients(w, K, phi, l, m, mdiPartitionSum(w, K, phi), A, B);
+  arma::mat phi_zero = phi;
+  phi_zero(l, m) = 0.0;
+  phi_zero(m, l) = 0.0;
+  return arma::vec({A, mdiPartitionSum(w, K, phi_zero), B});
+}

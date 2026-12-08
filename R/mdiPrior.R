@@ -44,6 +44,22 @@
 #' \code{\link{simulatePriorPredictive}} to look at datasets and cluster
 #' agreement that these choices imply before fitting.
 #'
+#' \strong{Many views.} The normalising constant of the MDI model is computed
+#' exactly, on the linear scale, and it grows like the product of
+#' \eqn{1 + \phi_{lm}} over the \eqn{L(L-1)/2} pairs of views. It overflows
+#' double precision once the sum of \eqn{\log(1 + \phi_{lm})} over the pairs
+#' exceeds about 709.8: with every \eqn{\phi} equal, at \eqn{\phi} of about 370
+#' for \eqn{L = 16} views (the largest number allowed), about \eqn{5 \times 10^4}
+#' for \eqn{L = 12} and about \eqn{10^{11}} for \eqn{L = 8}, so it is a concern
+#' only for many views or a prior (or posterior) with very large \eqn{\phi}. A run
+#' that reaches this region stops with an error that names it. The exact
+#' calculation also costs \eqn{O(3^L)} per evaluation, and the update of the
+#' \eqn{\phi}s needs one evaluation of a merged problem with \eqn{L - 1} views
+#' for each of the \eqn{L(L-1)/2} pairs, about \eqn{L^2 3^{L-1} / 2} operations
+#' per sweep, which dominates the run time beyond about ten views (roughly 0.03
+#' s per sweep at \eqn{L = 12} with 20 components per view, and roughly three
+#' times more for each extra view).
+#'
 #' \strong{Priors that are not set here.} Each density has conjugate priors
 #' whose location and scale are set from the data (empirical Bayes), as is
 #' standard for finite mixtures (Fraley and Raftery, 2007): component means

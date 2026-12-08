@@ -568,11 +568,19 @@ weightedPSM <- function(x, view = 1, weights = NULL) {
       stop("`weights` needs one value for each row of `x`.", call. = FALSE)
     }
   }
-  N <- ncol(labels)
-  psm <- matrix(0, N, N)
-  for (k in sort(unique(as.vector(labels)))) {
-    ind <- (labels == k) * sqrt(w)
-    psm <- psm + crossprod(ind)
+  # Only equality of labels matters, so they are recoded to 1, 2, ... and the
+  # weighted co-clustering frequencies are counted in C++ (O(S N^2) for S draws).
+  # An item with a missing label in some draw gets a missing row and column.
+  lv <- as.vector(labels)
+  has_na <- is.na(lv)
+  codes <- match(lv, unique(lv[!has_na]))
+  codes[has_na] <- 0L
+  codes <- matrix(codes, nrow = nrow(labels), ncol = ncol(labels))
+  psm <- createSimilarityMat(codes, weights = as.numeric(w))
+  na_items <- colSums(matrix(has_na, nrow = nrow(labels))) > 0
+  if (any(na_items)) {
+    psm[na_items, ] <- NA_real_
+    psm[, na_items] <- NA_real_
   }
   if (!is.null(ids)) {
     dimnames(psm) <- list(ids, ids)
