@@ -8,8 +8,10 @@
   integer drawn from R at every call and then use `std::gamma_distribution` or `std::chi_squared_distribution`. The
   algorithms of those are left to the C++ standard library, so the same `set.seed()` gave different chains with
   libc++ (macOS) and libstdc++ (Linux, Windows), and each draw was a function of a 31-bit integer. `set.seed()` now
-  gives the same chain on every platform. The inverse-Wishart draw uses the Bartlett decomposition, which is also
-  correct for a non-integer number of degrees of freedom below the dimension, where armadillo truncated it. Seeding
+  gives the same chain on every platform. The inverse-Wishart draw uses the Bartlett decomposition with an exact
+  triangular solve, so it is correct for any number of degrees of freedom above `P - 1`, including non-integer values
+  below the dimension, where armadillo truncated them. (The sampler uses at least `P + 2`; very close to `P - 1` the
+  draws are so ill-conditioned that they need not be numerically positive definite.) Seeding
   a new generator at every draw was also slow: with 30 items, four univariate views and 20 components per view, a
   sweep now takes about half the time it did.
 * The Gamma generator that draws several values at once (used for the initial phis and masses) now has the floor at
@@ -50,9 +52,11 @@
   not among the observed ones. Each draw's sum over the extra components does not depend on how they are labelled,
   so this column can be averaged over draws and pooled across chains. With `K = C` there is no `"new"` column. The
   `class_probability` of `predictMDI()` is collapsed in the same way.
-* `prob` is the row maximum of that matrix. `pred` is the code of the most probable observed class; items whose most
-  probable column is `"new"` are split into clusters by `salso::salso()` on the view's allocations (pooled across
-  chains where applicable), and the clusters get the codes `m + 1`, `m + 2`, ... in order of first appearance, where
+* `prob` is the row maximum of that matrix; for an item predicted to an unobserved class it is the probability of
+  belonging to any unobserved class, not to its particular cluster. `pred` is the code of the most probable observed class; items whose most
+  probable column is `"new"` are split into clusters by `salso::salso()` on their own allocations in the view (pooled
+  across chains where applicable; their co-clustering with each other only, so that a partition of all items cannot
+  place them with an observed class and so give them a cluster their co-clustering does not support), and the clusters get the codes `m + 1`, `m + 2`, ... in order of first appearance, where
   `m` is the largest code observed in any view. This adds one `salso::salso()` call per semi-supervised view that has
   such items. `predictFromMultipleChains()` clusters them once, on the pooled draws.
 * The raw per-draw probabilities (`allocation_probabilities`, `N x K x draws`) are kept; their extra columns are not
@@ -66,8 +70,9 @@
   `simulatePriorPredictive()`; before, a scalar with several views failed with "missing value where TRUE/FALSE
   needed". Any other length than 1 or the number of views, or a value that is not a positive integer, is an error
   with a clear message.
-* The default `K_max` is now `min(floor(N / 2), 50)` per view instead of `floor(N / 2)`. Small data sets are
-  unchanged; large ones no longer pay `O(N)` components per item and sweep.
+* The default `K_max` is now `min(floor(N / 2), 50)` per view instead of `floor(N / 2)`. Data sets with up to 101
+  items are unchanged; larger ones no longer pay `O(N)` components per item and sweep, and their results under the
+  default differ from earlier versions (fewer components, so a different model and random stream).
 * After the run, `callMDI()` (with `check_prior = TRUE`), `runMCMCChains()`, `fitMDI()`, `callMixtureModel()` and
   `readInSavedSamples()` give a message if a view has all its components occupied in more than 5% of the saved draws:
   the overfitted-mixture argument (Rousseau and Mengersen, 2011) needs more components than occupied clusters.

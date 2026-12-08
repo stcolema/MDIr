@@ -521,6 +521,18 @@ BEGIN_RCPP
     return R_NilValue;
 END_RCPP
 }
+// resampleIndicesCpp
+arma::uvec resampleIndicesCpp(arma::vec W, arma::uword scheme);
+RcppExport SEXP _mdir_resampleIndicesCpp(SEXP WSEXP, SEXP schemeSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< arma::vec >::type W(WSEXP);
+    Rcpp::traits::input_parameter< arma::uword >::type scheme(schemeSEXP);
+    rcpp_result_gen = Rcpp::wrap(resampleIndicesCpp(W, scheme));
+    return rcpp_result_gen;
+END_RCPP
+}
 // runMDISMC
 Rcpp::List runMDISMC(arma::uword n_particles, arma::field<arma::mat> Y, arma::uvec K, arma::uvec mixture_types, arma::uvec outlier_types, arma::umat fixed, arma::vec prior, arma::vec density_prior, arma::field< arma::vec > time_points, bool phi_slice, arma::vec betas, bool adaptive, double cess_target, double resample_threshold, arma::uword resample_scheme, arma::uword sweeps_per_step, arma::uword max_steps, arma::uword final_sweeps, arma::uword final_thin, double beta_start, arma::uword start_sweeps, arma::uword split_merge, arma::uword joint_allocation);
 RcppExport SEXP _mdir_runMDISMC(SEXP n_particlesSEXP, SEXP YSEXP, SEXP KSEXP, SEXP mixture_typesSEXP, SEXP outlier_typesSEXP, SEXP fixedSEXP, SEXP priorSEXP, SEXP density_priorSEXP, SEXP time_pointsSEXP, SEXP phi_sliceSEXP, SEXP betasSEXP, SEXP adaptiveSEXP, SEXP cess_targetSEXP, SEXP resample_thresholdSEXP, SEXP resample_schemeSEXP, SEXP sweeps_per_stepSEXP, SEXP max_stepsSEXP, SEXP final_sweepsSEXP, SEXP final_thinSEXP, SEXP beta_startSEXP, SEXP start_sweepsSEXP, SEXP split_mergeSEXP, SEXP joint_allocationSEXP) {
@@ -627,6 +639,7 @@ static const R_CallMethodDef CallEntries[] = {
     {"_mdir_readMCMCsamples", (DL_FUNC) &_mdir_readMCMCsamples, 3},
     {"_mdir_runMDI", (DL_FUNC) &_mdir_runMDI, 24},
     {"_mdir_runMDIWriteToFile", (DL_FUNC) &_mdir_runMDIWriteToFile, 15},
+    {"_mdir_resampleIndicesCpp", (DL_FUNC) &_mdir_resampleIndicesCpp, 2},
     {"_mdir_runMDISMC", (DL_FUNC) &_mdir_runMDISMC, 23},
     {"_mdir_collapsedLogMarginalCpp", (DL_FUNC) &_mdir_collapsedLogMarginalCpp, 6},
     {"_mdir_splitMergeOnlyCpp", (DL_FUNC) &_mdir_splitMergeOnlyCpp, 13},

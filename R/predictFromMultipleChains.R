@@ -31,8 +31,8 @@
 #'    class for each sample. In a semi-supervised view an item whose most
 #'    probable column is an observed class gets that class's code (from
 #'    ``initial_labels``). The other items belong to a class not among the
-#'    observed ones: they are clustered by \code{salso::salso} on the
-#'    allocations of the view pooled across chains, and the clusters get the
+#'    observed ones: they are clustered by \code{salso::salso} on their own
+#'    allocations in the view, pooled across chains, and the clusters get the
 #'    codes \eqn{m + 1, m + 2, \ldots} in order of first appearance, where
 #'    \eqn{m} is the largest code observed in any view.
 #'

@@ -297,6 +297,18 @@ test_that("a view that fills all its components gives a message", {
   expect_length(mdir:::.mdirCheckSaturation(N_k, c(3, 3), n_observed = c(3, 0)), 1)
 })
 
+test_that("the saturation check leaves out the initial state", {
+  # 30 draws: the initial state and one other have every component occupied. With the
+  # initial state left out that is 1 of 29 (3.4%), below the 5% threshold.
+  N_k <- array(0, c(3, 1, 30))
+  N_k[1, 1, ] <- 10
+  N_k[, 1, c(1, 2)] <- 1
+  op <- options(mdir.quiet = FALSE); on.exit(options(op))
+  expect_length(mdir:::.mdirCheckSaturation(N_k, 3), 0)
+  N_k[, 1, 3] <- 1
+  expect_length(mdir:::.mdirCheckSaturation(N_k, 3), 1)
+})
+
 test_that("semi-supervised fits written to file can be processed", {
   set.seed(12)
   d <- ss_real_data(1)
@@ -409,4 +421,53 @@ test_that("NA marks unobserved items of semi-supervised views", {
   expect_identical(prep$original_K, c(3L, 2L))
   # without `unknown` the placeholder is a class
   expect_true("unknown" %in% names(prepareMDILabels(list(v1, v2))$class_map$name_to_num))
+})
+
+test_that("new clusters are coded above the largest code observed in any view", {
+  # view 1 observes codes 1 and 3 and has an unlabelled cluster; view 2 observes
+  # 1, 3 and 4 (one coding across views). The unlabelled cluster of view 1 must not
+  # get code 4, which is a class of view 2.
+  set.seed(1)
+  n <- 20
+  X1 <- matrix(rnorm(3 * n * 2, rep(c(-8, 0, 8), each = n)), 3 * n, 2)
+  X2 <- matrix(rnorm(3 * n * 2, rep(c(-8, 0, 8), each = n)), 3 * n, 2)
+  rownames(X1) <- rownames(X2) <- seq_len(3 * n)
+  labels <- cbind(rep(c(1, 3, NA), each = n), rep(c(1, 3, 4), each = n))
+  fixed <- cbind(rep(c(1, 1, 0), each = n), rep(1, 3 * n))
+  fixed[seq(2, 3 * n, 2), ] <- 0
+  labels[fixed == 0] <- NA
+  set.seed(2)
+  fit <- callMDI(list(X1, X2), 300, 5, c("G", "G"), K_max = c(5, 5), initial_labels = labels,
+                 fixed = fixed, check_prior = FALSE)
+  pr <- processMCMCChain(fit, 100)
+  expect_false(any(pr$pred[[1]] == 4))
+  expect_identical(unique(pr$pred[[1]][41:60]), 5L)
+})
+
+test_that("the hybrid point estimate clusters unobserved items by their own co-clustering", {
+  # Ten items always in observed class 1 (component 0). Eight items in three groups
+  # that move together: in each draw each group joins class 1 with probability
+  # 0.35-0.44, otherwise all groups not in class 1 share one extra component (with
+  # probability 0.74) or each takes its own. Their argmax is "new". A partition of
+  # all items, restricted to them, merged the three groups (they co-cluster with
+  # class 1 as much as with each other); their own partition separates them. Over
+  # 30 seeds of this design the groups were recovered in 29 against 4.
+  set.seed(1)
+  S <- 400
+  g <- c(1, 1, 3, 3, 2, 2, 2, 3)
+  pa <- c(0.35, 0.44, 0.44)
+  alloc <- matrix(0L, S, 18)
+  for (s in seq_len(S)) {
+    joint <- runif(1) < 0.74
+    for (h in 1:3) {
+      alloc[s, 10 + which(g == h)] <- if (runif(1) < pa[h]) 0L else if (joint) 1L else as.integer(h)
+    }
+  }
+  p1 <- colMeans(alloc == 0)
+  probs <- cbind(p1, 1 - p1)
+  expect_true(all(probs[11:18, 2] > 0.5))
+  info <- list(identified = TRUE, K = 4, C = 1, codes = 1L, has_new = TRUE, m = 1L)
+  out <- mdir:::.mdirSemiSupervisedSummary(probs, info, alloc)
+  expect_true(all(out$pred[1:10] == 1))
+  expect_equal(out$pred[11:18], 1L + match(g, unique(g)))
 })

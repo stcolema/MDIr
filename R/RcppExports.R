@@ -570,6 +570,17 @@ runMDIWriteToFile <- function(R, thin, Y, K, mixture_types, outlier_types, label
     invisible(.Call(`_mdir_runMDIWriteToFile`, R, thin, Y, K, mixture_types, outlier_types, labels, fixed, proposal_windows, save_dir, prior, density_prior, time_points, auto_tune, n_burn))
 }
 
+#' @title Test hook: SMC resampling
+#' @description The ancestors resampleIndices() draws for the weights W
+#'   (systematic for scheme 0, multinomial for scheme 1).
+#' @param W Particle weights.
+#' @param scheme 0 (systematic) or 1 (multinomial).
+#' @return 0-based ancestor indices.
+#' @keywords internal
+resampleIndicesCpp <- function(W, scheme) {
+    .Call(`_mdir_resampleIndicesCpp`, W, scheme)
+}
+
 #' @title Sequential Monte Carlo sampler for MDI (C++)
 #' @description Annealed importance sampling / sequential Monte Carlo over the
 #' likelihood-tempered targets \eqn{\pi_\beta \propto L^\beta P}, from the prior

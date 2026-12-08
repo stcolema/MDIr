@@ -301,15 +301,30 @@ arma::mat rInvWishart(const arma::mat& scale, double df) {
   }
   const arma::mat Lower = cholLowerRobust(scale);
   arma::mat B(P, P, arma::fill::zeros);
+  // chi^2_k = 2 Gamma(k / 2, 1); rGamma() floors the draw at DBL_MIN, and R's
+  // rchisq(k) is rgamma(k / 2, scale = 2), so the random numbers used are the same
   for(arma::uword i = 0; i < P; i++) {
-    B(i, i) = std::sqrt(R::rchisq(df - (double) i));
+    B(i, i) = std::sqrt(2.0 * rGamma(0.5 * (df - (double) i), 1.0));
   }
   for(arma::uword j = 0; j + 1 < P; j++) {
     for(arma::uword i = j + 1; i < P; i++) {
       B(i, j) = arma::randn();
     }
   }
-  const arma::mat Y = arma::solve(arma::trimatl(B), Lower.t());
+  // Y = B^{-1} Lower^T by forward substitution. With df just above P - 1 a
+  // diagonal entry of B can be tiny; arma::solve() then substitutes an
+  // approximate (pseudo-inverse) solution, which is a draw from the wrong law.
+  const arma::mat Lt = Lower.t();
+  arma::mat Y(P, P);
+  for(arma::uword c = 0; c < P; c++) {
+    for(arma::uword i = 0; i < P; i++) {
+      double acc = Lt(i, c);
+      for(arma::uword k = 0; k < i; k++) {
+        acc -= B(i, k) * Y(k, c);
+      }
+      Y(i, c) = acc / B(i, i);
+    }
+  }
   const arma::mat out = Y.t() * Y;
   return 0.5 * (out + out.t());
 }

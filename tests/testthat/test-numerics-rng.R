@@ -126,3 +126,31 @@ test_that("outlier indicators keep their draws x items x views shape, zero in vi
   expect_true(all(fit$outliers[, , 1] == 0))
   expect_true(all(fit$outliers[, , 2] %in% c(0, 1)))
 })
+
+test_that("SMC resampling never picks a particle of weight zero", {
+  # Weights whose sum rounding has left below 1 (exaggerated here): systematic
+  # positions above the last cumulative sum must go to the last positive weight
+  set.seed(4)
+  W <- c(0.45, 0.45, 0, 0)
+  for (scheme in 0:1) {
+    anc <- unlist(lapply(1:500, function(i) mdir:::resampleIndicesCpp(W, scheme)))
+    expect_true(all(anc %in% 0:1))
+  }
+})
+
+test_that("inverse-Wishart draws are exact with degrees of freedom just above P - 1", {
+  # With df = 2.05 and P = 3 the last Bartlett diagonal is chi^2 with 0.05 degrees
+  # of freedom, often tiny. An approximate (pseudo-inverse) solve then drew from the
+  # wrong law: a' Psi a / a' Sigma a, which is chi^2(df - P + 1), failed the KS test
+  # with p = 0. (The exact draws are so ill-conditioned that positive definiteness
+  # cannot be checked in floating point, so the test is distributional.)
+  Psi <- diag(3)
+  a <- c(1, -1, 2)
+  for (seed in 1:2) {
+    set.seed(seed)
+    draws <- mdir:::rInvWishartCpp(Psi, 2.05, 4000)
+    expect_true(all(is.finite(draws)))
+    q <- apply(draws, 3, function(S) sum(a * (Psi %*% a)) / sum(a * (S %*% a)))
+    expect_gt(suppressWarnings(ks.test(q, "pchisq", df = 2.05 - 3 + 1))$p.value, 1e-3)
+  }
+})

@@ -44,14 +44,17 @@ view. For a semi-supervised view with \eqn{C} observed classes and
  clusters, whereas their sum in each draw does not depend on their labels.
 
  * ``prob``: \eqn{N} vector, the largest entry of each row of
- ``allocation_probability``.
+ ``allocation_probability``. For an item predicted to an unobserved class
+ this is the probability of belonging to any unobserved class, not to the
+ particular cluster ``pred`` gives it.
 
  * ``pred``: \eqn{N} vector, the predicted class of each item. If the
  largest entry of its row is an observed class, ``pred`` is that class's
  code. Otherwise the item belongs to an unobserved class: these items are
- split into clusters by a label-invariant point estimate of the partition,
- \code{salso::salso} on the sampled allocations of the view, restricted to
- them, and the clusters are coded \eqn{m + 1, m + 2, \ldots} in order of
+ split into clusters by a label-invariant point estimate of their partition,
+ \code{salso::salso} on the sampled allocations of these items alone (their
+ co-clustering with each other, not with the observed classes), and the
+ clusters are coded \eqn{m + 1, m + 2, \ldots} in order of
  first appearance, where \eqn{m} is the largest code observed in any view.
  This calls \code{salso::salso} once for each semi-supervised view with
  such items, which costs about as much as the point estimate of an

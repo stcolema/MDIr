@@ -28,14 +28,17 @@
 #'  clusters, whereas their sum in each draw does not depend on their labels.
 #'
 #'  * ``prob``: \eqn{N} vector, the largest entry of each row of
-#'  ``allocation_probability``.
+#'  ``allocation_probability``. For an item predicted to an unobserved class
+#'  this is the probability of belonging to any unobserved class, not to the
+#'  particular cluster ``pred`` gives it.
 #'
 #'  * ``pred``: \eqn{N} vector, the predicted class of each item. If the
 #'  largest entry of its row is an observed class, ``pred`` is that class's
 #'  code. Otherwise the item belongs to an unobserved class: these items are
-#'  split into clusters by a label-invariant point estimate of the partition,
-#'  \code{salso::salso} on the sampled allocations of the view, restricted to
-#'  them, and the clusters are coded \eqn{m + 1, m + 2, \ldots} in order of
+#'  split into clusters by a label-invariant point estimate of their partition,
+#'  \code{salso::salso} on the sampled allocations of these items alone (their
+#'  co-clustering with each other, not with the observed classes), and the
+#'  clusters are coded \eqn{m + 1, m + 2, \ldots} in order of
 #'  first appearance, where \eqn{m} is the largest code observed in any view.
 #'  This calls \code{salso::salso} once for each semi-supervised view with
 #'  such items, which costs about as much as the point estimate of an
@@ -350,9 +353,9 @@ processMCMCChain <- function(mcmc_output, burn,
 # .mdirCollapseExtras). `prob` is the row maximum. An item whose most probable
 # column is an observed class is predicted as that class's code. The others
 # belong to a class not among the observed ones: they are split into clusters by
-# a label-invariant point estimate of the partition, salso::salso() on the
-# draws x items matrix `allocations` of the view, restricted to them, and the
-# clusters are coded m + 1, m + 2, ... in order of first appearance. With
+# a label-invariant point estimate of their partition, salso::salso() on the
+# columns of the draws x items matrix `allocations` of the view that hold them,
+# and the clusters are coded m + 1, m + 2, ... in order of first appearance. With
 # `cluster_new = FALSE` they are left NA (used when the chains are pooled
 # later). Old fits (C not known) take the argmax over all K columns, as before.
 .mdirSemiSupervisedSummary <- function(alloc_prob, info, allocations = NULL, cluster_new = TRUE, ...) {
@@ -370,9 +373,17 @@ processMCMCChain <- function(mcmc_output, burn,
   observed <- best <= info$C
   pred[observed] <- info$codes[best[observed]]
   if (any(!observed) && cluster_new) {
-    partition <- as.integer(suppressWarnings(salso::salso(allocations, ...)))
-    blocks <- partition[!observed]
-    pred[!observed] <- info$m + match(blocks, unique(blocks))
+    # Partition the items of unobserved classes by their own co-clustering only:
+    # salso on all items could place them in an observed class's block, and
+    # restricting that partition would then give them a cluster that neither the
+    # partition nor their co-clustering supports
+    new_items <- which(!observed)
+    blocks <- if (length(new_items) == 1) {
+      1L
+    } else {
+      as.integer(suppressWarnings(salso::salso(allocations[, new_items, drop = FALSE], ...)))
+    }
+    pred[new_items] <- info$m + match(blocks, unique(blocks))
   }
   list(
     allocation_probability = alloc_prob,

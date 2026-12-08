@@ -301,3 +301,15 @@ Rcpp::List runMDISMC(
     Named("forced_final_step") = forced
   );
 }
+
+//' @title Test hook: SMC resampling
+//' @description The ancestors resampleIndices() draws for the weights W
+//'   (systematic for scheme 0, multinomial for scheme 1).
+//' @param W Particle weights.
+//' @param scheme 0 (systematic) or 1 (multinomial).
+//' @return 0-based ancestor indices.
+//' @keywords internal
+// [[Rcpp::export]]
+arma::uvec resampleIndicesCpp(arma::vec W, arma::uword scheme) {
+  return resampleIndices(W, scheme);
+}

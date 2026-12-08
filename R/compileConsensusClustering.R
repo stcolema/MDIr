@@ -29,8 +29,8 @@
 #'  * ``prob`` is the largest entry of each row of ``allocation_probability``.
 #'
 #'  * ``pred`` is the code of the most probable observed class. Items whose most
-#'  probable column is ``"new"`` are clustered by \code{salso::salso} on the
-#'  sampled allocations of the view, and the clusters get the codes
+#'  probable column is ``"new"`` are clustered by \code{salso::salso} on their
+#'  own sampled allocations in the view, and the clusters get the codes
 #'  \eqn{m + 1, m + 2, \ldots} in order of first appearance, where \eqn{m} is
 #'  the largest code observed in any view.
 #'
